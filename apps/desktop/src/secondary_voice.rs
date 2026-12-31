@@ -1,5 +1,5 @@
-//! A second explicitly selected saved account. Its Gateway, reducer and media
-//! manager never share the foreground account's event or command queues.
+//! A second explicitly selected Gateway session for the current saved account.
+//! Never shares the foreground session's event or command queues.
 use crate::{connection, voice};
 use client_core::{Command, Event, State, auth::{AuthState, SessionSecret}};
 use model::Id;
@@ -33,6 +33,7 @@ impl Default for Secondary {
 impl Secondary {
 	pub fn loading(&self) -> bool { self.loading }
 	pub fn account(&self) -> Option<Id> { self.account }
+	pub fn guild(&self) -> Option<Id> { self.state.voice.active.as_ref().filter(|call| call.phase != client_core::voice::Phase::Failed).and_then(|call| call.guild) }
 	pub fn begin(&mut self, account: Id) -> bool {
 		if self.account.is_some() { return false; }
 		self.account = Some(account);
@@ -52,6 +53,7 @@ impl Secondary {
 		self.state = State::default();
 		self.state.generation = generation;
 		self.state.auth = AuthState::Authenticating;
+		self.voice.set_parallel_voice(true);
 		self.connection = Some(connection::Connection::start_secondary(runtime, Arc::new(secret), generation, account, ctx.clone()));
 	}
 	pub fn stop(&mut self) {
@@ -93,11 +95,11 @@ impl Secondary {
 			}
 		} else { self.state.command_rejected(command); }
 	}
-	pub fn action(&mut self, action: Action) {
+	pub fn action(&mut self, action: Action, primary: &State) {
 		let command = match action {
 			Action::Close => { self.stop(); None }
 			Action::Connect(_) => None,
-			Action::Join(channel) if self.state.voice.active.is_none() => {
+			Action::Join(channel) if self.state.voice.active.is_none() && self.state.channel(channel).is_some_and(|target| target.guild.is_some() && primary.voice.active.as_ref().is_none_or(|call| call.guild != target.guild)) => {
 				self.state.start_call_with_mute(channel, false, self.messaging.voice_muted, self.messaging.voice_deafened)
 			}
 			Action::Join(_) => None,
@@ -161,7 +163,7 @@ impl Secondary {
 		if std::mem::take(&mut self.voice.gateway_check) && let Some(connection) = &self.connection { connection.reconnect(); }
 		if self.state.voice.active.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(100)); }
 	}
-	pub fn view(&self, view: &mut View) {
+	pub fn view(&self, view: &mut View, primary: &State) {
 		view.account = self.account;
 		view.ready = self.state.auth == AuthState::Authenticated && self.state.gateway_connected;
 		view.status = self.status;
@@ -182,7 +184,7 @@ impl Secondary {
 		if view.ready && view.call.is_none() {
 			let query = view.query.to_lowercase();
 			for channel in self.state.channels.iter().filter(|channel| channel.guild.is_some() && channel.is_guild_voice()) {
-				if !self.state.can_call(channel.id) { continue; }
+				if !self.state.can_call(channel.id) || primary.voice.active.as_ref().is_some_and(|call| call.guild == channel.guild) { continue; }
 				let guild = channel.guild.and_then(|guild| self.state.guild(guild)).map(|guild| guild.name.as_str()).unwrap_or("");
 				let name = format!("{} / {}", channel.name, guild);
 				if name.to_lowercase().contains(&query) {

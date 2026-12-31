@@ -7143,7 +7143,7 @@ voice-soundboard-title = Table de sons
 voice-soundboard-refresh = Actualiser
 
 voice-secondary-call = Deuxième appel vocal
-voice-secondary-account = Choisir un autre compte
+voice-secondary-account = Ajouter un appel sur ce compte (expérimental)
 voice-secondary-channel = Rejoindre un salon vocal
 voice-secondary-exclusive = Microphone exclusif
 voice-secondary-ptt = Maintenez F8 pour parler lorsque Serein est au premier plan

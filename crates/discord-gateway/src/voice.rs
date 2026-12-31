@@ -52,6 +52,8 @@ struct EarlyServer {
 
 #[derive(Default)]
 pub(super) struct Calls {
+	/// Opt-in separate authenticated sessions; never permits same-guild duplication.
+	pub(super) parallel_voice: std::sync::Arc<std::sync::atomic::AtomicBool>,
 	pub(super) allowed: BTreeMap<Id, Option<Id>>,
 	pub(super) active: Option<(Id, u64)>,
 	active_guild: Option<Id>,
@@ -1065,6 +1067,15 @@ impl Calls {
 	) -> Result<(), Failure> {
 		let session = state.session_id.take().map(Zeroizing::new);
 		let own = owner == Some(state.user_id);
+		// The user can have another distinct-scope session. Do not mistake its own
+		// update for our call's move or departure; still accept our scope's leave and
+		// same-guild replacement. A matching session across guilds remains a real move.
+		if own && self.parallel_voice.load(std::sync::atomic::Ordering::Acquire)
+			&& self.active.is_some()
+			&& crate::voice_scope::foreign_scope(self.active_guild.map(|id| id.0), state.guild_id.map(|id| id.0), self.active_session.as_ref().map(|secret| secret.expose()), session.as_ref().map(|session| session.as_str()))
+		{
+			return Ok(());
+		}
 		if own
 			&& state.channel_id.is_none()
 			&& let Some((channel, request, _)) = self
@@ -1556,6 +1567,27 @@ pub fn debug_voice_state_retry_check() {
 mod tests {
 	use super::*;
 	use std::sync::Mutex;
+
+	#[test]
+	fn separate_session_preserves_other_scope_but_honors_own_departure() {
+		for (own_guild, other_guild) in [(None, Some(Id(10))), (Some(Id(10)), None), (Some(Id(10)), Some(Id(11)))] {
+			let mut calls = Calls { active: Some((Id(20), 5)), active_guild: own_guild, active_session: Some(Secret::new("local".into()).unwrap()), session_confirmed: true, ..Default::default() };
+			calls.allowed.insert(Id(20), own_guild);
+			calls.allowed.insert(Id(21), other_guild);
+			calls.parallel_voice.store(true, std::sync::atomic::Ordering::Release);
+			let events = Mutex::new(Vec::new());
+			let emit = |event| { events.lock().unwrap().push(event); Ok(()) };
+			for other_channel in [Some(Id(21)), None] {
+				let data = serde_json::to_vec(&json!({"guild_id":other_guild,"channel_id":other_channel,"user_id":Id(1),"session_id":"other-session"})).unwrap();
+				calls.dispatch("VOICE_STATE_UPDATE", &data, Some(Id(1)), &emit).unwrap();
+				assert_eq!(calls.active, Some((Id(20), 5)));
+			}
+			let data = serde_json::to_vec(&json!({"guild_id":own_guild,"channel_id":null,"user_id":Id(1),"session_id":"local"})).unwrap();
+			calls.dispatch("VOICE_STATE_UPDATE", &data, Some(Id(1)), &emit).unwrap();
+			assert!(calls.active.is_none());
+		}
+	}
+
 
 	#[test]
 	fn soundboard_effect_is_limited_to_confirmed_call_and_valid_volume() {

@@ -7217,7 +7217,7 @@ voice-soundboard-title = Звуковая панель
 voice-soundboard-refresh = Обновить
 
 voice-secondary-call = Второй голосовой вызов
-voice-secondary-account = Выбрать другую учётную запись
+voice-secondary-account = Добавить вызов с этой учётной записью (экспериментально)
 voice-secondary-channel = Войти в голосовой канал
 voice-secondary-exclusive = Эксклюзивный микрофон
 voice-secondary-ptt = Удерживайте F8 для разговора в активном окне Serein

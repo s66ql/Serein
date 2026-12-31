@@ -7103,7 +7103,7 @@ voice-soundboard-title = Bảng âm thanh
 voice-soundboard-refresh = Làm mới
 
 voice-secondary-call = Cuộc gọi thoại thứ hai
-voice-secondary-account = Chọn tài khoản khác
+voice-secondary-account = Thêm cuộc gọi trên tài khoản này (thử nghiệm)
 voice-secondary-channel = Tham gia kênh thoại
 voice-secondary-exclusive = Micrô độc quyền
 voice-secondary-ptt = Giữ F8 để nói khi Serein đang được chọn

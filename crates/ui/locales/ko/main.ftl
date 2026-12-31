@@ -7067,7 +7067,7 @@ voice-soundboard-title = 사운드보드
 voice-soundboard-refresh = 새로 고침
 
 voice-secondary-call = 두 번째 음성 통화
-voice-secondary-account = 다른 계정 선택
+voice-secondary-account = 현재 계정에 통화 추가 (실험적)
 voice-secondary-channel = 음성 채널 참가
 voice-secondary-exclusive = 마이크 독점 사용
 voice-secondary-ptt = Serein에 포커스가 있을 때 F8을 눌러 말하기

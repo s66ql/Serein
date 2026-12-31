@@ -7055,7 +7055,7 @@ voice-soundboard-title = 音效板
 voice-soundboard-refresh = 重新整理
 
 voice-secondary-call = 第二個語音通話
-voice-secondary-account = 選擇另一個帳號
+voice-secondary-account = 在此帳號新增通話（實驗性）
 voice-secondary-channel = 加入語音頻道
 voice-secondary-exclusive = 獨占麥克風
 voice-secondary-ptt = Serein 取得焦點時按住 F8 說話

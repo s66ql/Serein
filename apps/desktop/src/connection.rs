@@ -19,6 +19,7 @@ use tokio::{
 };
 
 pub struct Connection {
+	pub parallel_voice: Arc<AtomicBool>,
 	pub commands: mpsc::Sender<Command>,
 	pub uploads: mpsc::Sender<crate::uploads::UploadRequest>,
 	pub events: ReliableEvents,
@@ -268,6 +269,8 @@ impl Connection {
 		ctx: egui::Context,
 		voice_only: bool,
 	) -> Self {
+		let parallel_voice = Arc::new(AtomicBool::new(voice_only));
+		let gateway_parallel_voice = parallel_voice.clone();
 		let (commands, mut receive) = mpsc::channel(COMMAND_SLOTS);
 		let (uploads, mut upload_receive) = mpsc::channel::<crate::uploads::UploadRequest>(1);
 		let (send, events) = reliable_events(ctx.clone());
@@ -432,7 +435,7 @@ impl Connection {
                 let gateway_wake=wake.clone();
                 let activity_wake=wake.clone();
                 let mut gateway_task=AbortTask(tokio::spawn(async move {
-                    let error=discord_gateway::run_with_activity_recovery(secret,discord_gateway::GATEWAY_URL.to_owned(),member_receive,voice_receive,gateway_reconnect,(activity_receive,presence_receive,member_query_receive,spotify_receive,afk_receive),move |observation| {
+                    let error=discord_gateway::run_with_activity_recovery(secret,discord_gateway::GATEWAY_URL.to_owned(),member_receive,voice_receive,gateway_reconnect,gateway_parallel_voice,voice_only,(activity_receive,presence_receive,member_query_receive,spotify_receive,afk_receive),move |observation| {
                         if activity_observed.send_if_modified(|current| { if *current == observation { false } else { *current = observation; true } }) { activity_wake.request_repaint(); }
                         Ok(())
                     },move |report| record_gateway_report(&report_slot, report),|event|{
@@ -1025,6 +1028,7 @@ impl Connection {
             if let Err(f)=result {publish_terminal(&finished, f);wake.request_repaint();}
         });
 		Self {
+			parallel_voice,
 			commands,
 			uploads,
 			events,

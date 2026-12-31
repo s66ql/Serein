@@ -500,6 +500,7 @@ impl SoundEffect {
 
 #[derive(Default)]
 pub struct Voice {
+	parallel_voice: bool,
 	soundboard_player: crate::audio::Audio,
 	soundboard_pending: Option<SoundEffect>,
 	soundboard_playing: Option<SoundEffect>,
@@ -530,6 +531,10 @@ pub struct Voice {
 	pub gateway_check: bool,
 }
 impl Voice {
+	pub fn set_parallel_voice(&mut self, enabled: bool) {
+		self.parallel_voice = enabled;
+		if enabled { self.rejoin = None; }
+	}
 	pub fn set_route_blocked(&mut self, blocked: bool) {
 		self.route.set_blocked(blocked);
 		if blocked && let Some(live) = &self.live {
@@ -1063,6 +1068,15 @@ impl Voice {
 	/// Media for the active call failed. A call this device had joined rejoins automatically
 	/// within the attempt budget; anything else fails as before.
 	pub fn fail_or_rejoin(&mut self, state: &mut State, message: &'static str) -> Option<Command> {
+		if self.parallel_voice {
+			let call = state.voice.active.as_ref()?;
+			let (channel, request) = (call.channel, call.request);
+			self.rejoin = None;
+			self.stop();
+			state.apply_voice(voice::Event::Failed { channel, request, message });
+			return None; // no retry/leave race against another authenticated session
+		}
+
 		// Discord closes the old voice socket when it moves a session; the server it names next
 		// carries the call on.
 		if message == discord_voice::DISCONNECTED_BY_DISCORD && self.follow_move(state) {

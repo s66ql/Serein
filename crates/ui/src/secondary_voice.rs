@@ -55,7 +55,7 @@ impl View {
 	pub(crate) fn show(&mut self, ui: &mut egui::Ui, state: &State, accounts: &[model::SavedAccount]) -> bool {
 		if state.demo { return false; }
 		let own = state.user.as_ref().map(|user| user.id);
-		if self.account.is_none() && !accounts.iter().any(|account| Some(account.id) != own && account.has_token) {
+		if self.account.is_none() && !accounts.iter().any(|account| Some(account.id) == own && account.has_token) {
 			return false;
 		}
 		let colors = crate::design::palette(ui);
@@ -68,14 +68,9 @@ impl View {
 					}
 				});
 				if self.account.is_none() {
-					egui::ComboBox::from_id_salt("secondary-account")
-						.selected_text(label("voice-secondary-account"))
-						.show_ui(ui, |ui| {
-							for account in accounts.iter().filter(|account| Some(account.id) != own && account.has_token) {
-								let name = account.display.as_deref().unwrap_or(&account.name);
-								if ui.button(name).clicked() { self.action = Some(Action::Connect(account.id)); }
-							}
-						});
+					if let Some(account) = own && ui.button(label("voice-secondary-account")).clicked() {
+						self.action = Some(Action::Connect(account));
+					}
 					return;
 				}
 				if !self.name.is_empty() { ui.label(&self.name); }
@@ -139,12 +134,14 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn panel_requires_a_second_saved_account_and_starts_muted() {
+	fn panel_uses_only_the_current_saved_account_and_starts_muted() {
 		let ctx = egui::Context::default();
 		let mut view = View::default();
-		let state = State::default();
+		let mut state = crate::test_support::voice_demo_state();
+		state.demo = false;
+		let own = state.user.as_ref().unwrap().id;
 		let account = model::SavedAccount {
-			id: Id(42), name: "fixture".into(), display: None, avatar: None,
+			id: own, name: "fixture".into(), display: None, avatar: None,
 			discriminator: 0, has_token: true,
 		};
 		assert!(view.muted && view.ptt && view.exclusive);

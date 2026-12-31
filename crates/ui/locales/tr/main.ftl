@@ -7045,7 +7045,7 @@ voice-soundboard-title = Ses panosu
 voice-soundboard-refresh = Yenile
 
 voice-secondary-call = İkinci sesli arama
-voice-secondary-account = Başka bir hesap seç
+voice-secondary-account = Bu hesapta arama ekle (deneysel)
 voice-secondary-channel = Bir ses kanalına katıl
 voice-secondary-exclusive = Özel mikrofon
 voice-secondary-ptt = Serein odaktayken konuşmak için F8 tuşunu basılı tut

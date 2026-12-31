@@ -7186,7 +7186,7 @@ voice-soundboard-title = Zvukový panel
 voice-soundboard-refresh = Obnovit
 
 voice-secondary-call = Druhý hlasový hovor
-voice-secondary-account = Vybrat jiný účet
+voice-secondary-account = Přidat hovor na tomto účtu (experimentální)
 voice-secondary-channel = Připojit se k hlasovému kanálu
 voice-secondary-exclusive = Výhradní mikrofon
 voice-secondary-ptt = Podržte F8 pro mluvení v aktivním okně Serein
