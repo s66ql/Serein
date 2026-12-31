@@ -7606,7 +7606,7 @@ impl eframe::App for Desktop {
 						&& let Some(store) = &mut self.store { store.cancel_load(); }
 					self.secondary_voice.action(action);
 				}
-				let secondary_held = ctx.input(|input| input.raw.focused && input.key_down(egui::Key::F8))
+				let secondary_held = ctx.input(|input| input.focused && input.key_down(egui::Key::F8))
 					&& !ctx.egui_wants_keyboard_input() && self.secondary_voice.ptt_mode();
 				let block_primary = secondary_held && self.messaging.secondary_voice.exclusive;
 				if block_primary {
