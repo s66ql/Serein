@@ -7552,7 +7552,7 @@ impl eframe::App for Desktop {
 		let cancelled = rebound
 			|| (!mouse_hold
 				&& ctx.input(|input| input.raw.focused)
-				&& ctx.wants_keyboard_input());
+				&& ctx.egui_wants_keyboard_input());
 		if held || cancelled {
 			self.ptt_release = None;
 		} else if self.messaging.voice_ptt_active && self.ptt_release.is_none() {
