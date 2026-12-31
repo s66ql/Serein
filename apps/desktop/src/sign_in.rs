@@ -379,6 +379,10 @@ impl Desktop {
 			self.request_session_end(ctx, SessionEnd::Logout);
 			return;
 		}
+		if self.secondary_voice.account() == Some(account) {
+			if self.secondary_voice.loading() && let Some(store) = &mut self.store { store.cancel_load(); }
+			self.secondary_voice.stop();
+		}
 		self.messaging.accounts.retain(|saved| saved.id != account);
 		if let Some(store) = &self.store {
 			let _ = store.send.try_send((

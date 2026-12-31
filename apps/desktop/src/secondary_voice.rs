@@ -32,6 +32,7 @@ impl Default for Secondary {
 
 impl Secondary {
 	pub fn loading(&self) -> bool { self.loading }
+	pub fn account(&self) -> Option<Id> { self.account }
 	pub fn begin(&mut self, account: Id) -> bool {
 		if self.account.is_some() { return false; }
 		self.account = Some(account);
@@ -51,10 +52,7 @@ impl Secondary {
 		self.state = State::default();
 		self.state.generation = generation;
 		self.state.auth = AuthState::Authenticating;
-		self.connection = Some(connection::Connection::start(
-			runtime, Arc::new(secret), generation, Some(account), Some(account),
-			Default::default(), ctx.clone(),
-		));
+		self.connection = Some(connection::Connection::start_secondary(runtime, Arc::new(secret), generation, account, ctx.clone()));
 	}
 	pub fn stop(&mut self) {
 		self.voice.set_route_blocked(true);

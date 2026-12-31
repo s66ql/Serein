@@ -7597,7 +7597,7 @@ impl eframe::App for Desktop {
 					if Some(account) != own && self.messaging.accounts.iter().any(|saved| saved.id == account && saved.has_token)
 						&& self.secondary_voice.begin(account)
 					{
-						if !self.store.as_mut().is_some_and(|store| store.load_account(self.state.generation, account, std::time::Instant::now())) {
+						if !self.store.as_mut().is_some_and(|store| store.remaining(std::time::Instant::now()).is_none() && store.load_account(self.state.generation, account, std::time::Instant::now())) {
 							self.secondary_voice.stop();
 						}
 					}

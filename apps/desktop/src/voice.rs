@@ -487,8 +487,22 @@ struct Rejoin {
 	local_join_cued: bool,
 }
 
+#[derive(Clone, Copy)]
+struct SoundEffect { generation: u64, channel: Id, request: u64, sound: Id, volume: f32 }
+
+impl SoundEffect {
+	fn allowed(self, state: &State) -> bool {
+		!state.demo && state.auth == client_core::auth::AuthState::Authenticated && state.gateway_connected && state.generation == self.generation && state.voice.active.as_ref().is_some_and(|call|
+			call.channel == self.channel && call.request == self.request
+			&& call.phase == Phase::Connected && !call.deafened && !call.server_deafened)
+	}
+}
+
 #[derive(Default)]
 pub struct Voice {
+	soundboard_player: crate::audio::Audio,
+	soundboard_pending: Option<SoundEffect>,
+	soundboard_playing: Option<SoundEffect>,
 	route: Arc<discord_voice::MicRoute>,
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
@@ -577,6 +591,9 @@ impl Voice {
 		true
 	}
 	pub fn stop(&mut self) {
+		self.soundboard_player.stop();
+		self.soundboard_pending = None;
+		self.soundboard_playing = None;
 		self.camera_test = None;
 		self.mic_preview = None;
 		// Logout stops polling; the next poll (or `MessagingUi::clear`) drops the borrowed
@@ -701,6 +718,11 @@ impl Voice {
 		let Event::Voice(event) = event else {
 			return None;
 		};
+		if let voice::Event::SoundboardPlayed { channel, request, sound, volume } = event {
+			let effect = SoundEffect { generation: state.generation, channel: *channel, request: *request, sound: *sound, volume: *volume };
+			if effect.allowed(state) { self.soundboard_pending = Some(effect); }
+			return None;
+		}
 		// A rejoin waits for the departure it asked for: Discord ignores a join for a channel it
 		// still has this account in, so the join goes out only once the departure is confirmed.
 		if let voice::Event::Departed { channel, request } = event
@@ -1260,6 +1282,27 @@ impl Voice {
 			),
 		}
 	}
+	fn poll_soundboard(&mut self, runtime: &Runtime, state: &State, ui: &ui::MessagingUi, ctx: &egui::Context) {
+		if self.soundboard_playing.is_some_and(|effect| !effect.allowed(state)) {
+			self.soundboard_player.stop();
+			self.soundboard_playing = None;
+		}
+		if let Some(effect) = self.soundboard_pending.take().filter(|effect| effect.allowed(state)) {
+			self.soundboard_player.stop();
+			self.soundboard_player.output_device(ui.voice_output.clone());
+			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+			let attachment = model::Attachment { id: effect.sound, filename: "soundboard.ogg".into(), description: None, content_type: None, size: 0, media: Default::default(), spoiler: false, duration_ms: None, waveform: Vec::new() };
+			if self.soundboard_player.start(attachment, ui::AudioOrigin::Sound, runtime.handle(), ctx, false).is_ok() {
+				self.soundboard_playing = Some(effect);
+			}
+		}
+		if let Some(effect) = self.soundboard_playing {
+			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+			if matches!(self.soundboard_player.poll().state, crate::audio::State::Ended | crate::audio::State::Failed(_) | crate::audio::State::Idle) {
+				self.soundboard_playing = None;
+			}
+		}
+	}
 	pub fn poll(
 		&mut self,
 		runtime: &Runtime,
@@ -1267,6 +1310,7 @@ impl Voice {
 		ui: &mut ui::MessagingUi,
 		ctx: &egui::Context,
 	) -> Option<Command> {
+		self.poll_soundboard(runtime, state, ui, ctx);
 		self.reap();
 		if !state.demo {
 			ui.voice_latency = ui::VoiceLatency::default();

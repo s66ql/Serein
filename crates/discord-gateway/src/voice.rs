@@ -1276,6 +1276,29 @@ impl Calls {
 		emit: &impl Fn(Event) -> Result<(), Failure>,
 	) -> Result<(), Failure> {
 		match kind {
+			"VOICE_CHANNEL_EFFECT_SEND" => {
+				#[derive(serde::Deserialize)]
+				struct Effect {
+					channel_id: Id,
+					guild_id: Option<Id>,
+					sound_id: Option<Id>,
+					sound_volume: Option<f32>,
+				}
+				// Emoji-only effects and malformed optional media do not end the Gateway.
+				if let Ok(effect) = decode::<Effect>(data)
+					&& let Some((channel, request)) = self.active
+					&& self.session_confirmed
+					&& self.active_guild.is_some()
+					&& effect.guild_id.is_none_or(|guild| self.active_guild == Some(guild))
+					&& channel == effect.channel_id
+					&& let Some(sound) = effect.sound_id
+				{
+					let volume = effect.sound_volume.unwrap_or(1.0);
+					if volume.is_finite() && (0.0..=1.0).contains(&volume) {
+						emit(Event::Voice(voice::Event::SoundboardPlayed { channel, request, sound, volume }))?;
+					}
+				}
+			}
 			"STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => {
 				self.stream_dispatch(kind, data, emit)?;
 			}
@@ -1533,6 +1556,28 @@ pub fn debug_voice_state_retry_check() {
 mod tests {
 	use super::*;
 	use std::sync::Mutex;
+
+	#[test]
+	fn soundboard_effect_is_limited_to_confirmed_call_and_valid_volume() {
+		let mut calls = Calls { active: Some((Id(2), 7)), active_guild: Some(Id(3)), ..Default::default() };
+		let events = Mutex::new(Vec::new());
+		let emit = |event| { events.lock().unwrap().push(event); Ok(()) };
+		let dispatch = |calls: &mut Calls, body: serde_json::Value| {
+			calls.dispatch("VOICE_CHANNEL_EFFECT_SEND", &serde_json::to_vec(&body).unwrap(), Some(Id(1)), &emit).unwrap();
+		};
+		let valid = json!({"channel_id":"2","guild_id":"3","sound_id":"4","sound_volume":0.5});
+		dispatch(&mut calls, valid.clone());
+		calls.session_confirmed = true;
+		dispatch(&mut calls, json!({"channel_id":"9","sound_id":"4","sound_volume":0.5}));
+		dispatch(&mut calls, json!({"channel_id":"2","guild_id":"9","sound_id":"4"}));
+		dispatch(&mut calls, json!({"channel_id":"2","sound_id":"4","sound_volume":2.0}));
+		dispatch(&mut calls, json!({"channel_id":"2","emoji":{"name":"test"}}));
+		dispatch(&mut calls, valid);
+		let events = events.into_inner().unwrap();
+		assert_eq!(events.len(), 1);
+		assert!(matches!(&events[0], Event::Voice(voice::Event::SoundboardPlayed { channel: Id(2), request: 7, sound: Id(4), volume }) if *volume == 0.5));
+	}
+
 	#[test]
 	fn optional_login_users_are_bounded_without_rejecting_the_session() {
 		{

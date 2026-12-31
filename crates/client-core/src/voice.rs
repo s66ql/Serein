@@ -442,6 +442,8 @@ impl StageCommand {
 	}
 }
 pub enum Event {
+	/// One soundboard effect scoped to the locally confirmed call attempt.
+	SoundboardPlayed { channel: Id, request: u64, sound: Id, volume: f32 },
 	/// Gateway accepted the current local transport candidate, scoped to its attempt.
 	SessionConfirmed {
 		channel: Id,
@@ -1071,6 +1073,7 @@ impl ClientState {
 	}
 	pub fn apply_voice(&mut self, event: Event) {
 		match event {
+			Event::SoundboardPlayed { .. } => {},
 			Event::RingFailed {
 				channel,
 				request,

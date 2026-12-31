@@ -133,3 +133,33 @@ impl View {
 		true
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn panel_requires_a_second_saved_account_and_starts_muted() {
+		let ctx = egui::Context::default();
+		let mut view = View::default();
+		let state = State::default();
+		let account = model::SavedAccount {
+			id: Id(42), name: "fixture".into(), display: None, avatar: None,
+			discriminator: 0, has_token: true,
+		};
+		assert!(view.muted && view.ptt && view.exclusive);
+		let mut visible = None;
+		let _ = ctx.run(Default::default(), |ctx| {
+			egui::CentralPanel::default().show(ctx, |ui| {
+				visible = Some(view.show(ui, &state, &[]));
+			});
+		});
+		assert_eq!(visible, Some(false));
+		let _ = ctx.run(Default::default(), |ctx| {
+			egui::CentralPanel::default().show(ctx, |ui| {
+				visible = Some(view.show(ui, &state, std::slice::from_ref(&account)));
+			});
+		});
+		assert_eq!(visible, Some(true));
+	}
+}
