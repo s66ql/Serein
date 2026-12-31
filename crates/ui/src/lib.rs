@@ -3265,7 +3265,9 @@ impl MessagingUi {
 					self.voice_card_section(ui, state, commands);
 					divider(ui);
 				}
-				if self.secondary_voice.show(ui, state, &self.accounts) { divider(ui); }
+				if self.secondary_voice.show(ui, state, &self.accounts) {
+					divider(ui);
+				}
 				// Reserved before the avatar so the identity hover fill stays behind it.
 				let highlight = ui.painter().add(egui::Shape::Noop);
 				let mut identity_hover = None;

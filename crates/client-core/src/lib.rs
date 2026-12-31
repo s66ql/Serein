@@ -57,12 +57,12 @@ mod threads;
 mod trail;
 #[doc(hidden)]
 pub use trail::Trail;
+pub mod multi_voice;
+pub mod soundboard;
 pub mod typing;
 pub mod user_actions;
 pub mod verification;
 mod view_revisions;
-pub mod multi_voice;
-pub mod soundboard;
 pub mod voice;
 use model::*;
 use session_cache::Timeline;
@@ -2969,7 +2969,13 @@ impl State {
 		}
 		if let Command::Soundboard(request) = command {
 			let scope = self.soundboard_current_scope();
-			self.voice.soundboard.apply(scope, soundboard::Event { request, result: Err(auth::Failure::Capacity) });
+			self.voice.soundboard.apply(
+				scope,
+				soundboard::Event {
+					request,
+					result: Err(auth::Failure::Capacity),
+				},
+			);
 			return;
 		}
 		if let Command::Voice(control) = command {

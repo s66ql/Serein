@@ -442,7 +442,19 @@ pub async fn run_with_identity(
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
-	run_with_identity_guard(credentials, capture, playback, controls, camera, remote_video, stream_audio, emit, identity, None).await
+	run_with_identity_guard(
+		credentials,
+		capture,
+		playback,
+		controls,
+		camera,
+		remote_video,
+		stream_audio,
+		emit,
+		identity,
+		None,
+	)
+	.await
 }
 
 /// Optional account-local microphone fence, checked at capture and packet send.

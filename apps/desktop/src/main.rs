@@ -54,6 +54,7 @@ mod rendering_demo;
 #[cfg(target_os = "linux")]
 mod round_corners;
 mod screen;
+mod secondary_voice;
 #[cfg(feature = "demo")]
 mod server_settings_demo;
 mod server_upload;
@@ -69,7 +70,6 @@ mod tray_window;
 mod updater;
 mod uploads;
 mod video;
-mod secondary_voice;
 mod voice;
 mod watch;
 use client_core::{
@@ -4428,8 +4428,16 @@ impl Desktop {
 				..
 			} = control
 			{
-				if self.secondary_voice.guild().is_some_and(|guild| self.state.channel(*channel).is_some_and(|target| target.guild == Some(guild))) {
-					self.state.apply_voice(client_core::voice::Event::Failed { channel: *channel, request: *request, message: "The second voice session is already in this server" });
+				if self.secondary_voice.guild().is_some_and(|guild| {
+					self.state
+						.channel(*channel)
+						.is_some_and(|target| target.guild == Some(guild))
+				}) {
+					self.state.apply_voice(client_core::voice::Event::Failed {
+						channel: *channel,
+						request: *request,
+						message: "The second voice session is already in this server",
+					});
 					return;
 				}
 				let result = self.voice.begin(&self.state, *ring);
@@ -6091,7 +6099,8 @@ impl Desktop {
 			match outcome {
 				credentials::Outcome::Loaded(result) => {
 					if self.secondary_voice.loading() {
-						self.secondary_voice.loaded(result, self.runtime.handle(), ctx);
+						self.secondary_voice
+							.loaded(result, self.runtime.handle(), ctx);
 						continue;
 					}
 					let switching = self.switching.take();
@@ -7598,23 +7607,45 @@ impl eframe::App for Desktop {
 				let action = self.messaging.secondary_voice.action.take();
 				let own = self.state.user.as_ref().map(|user| user.id);
 				if let Some(ui::secondary_voice::Action::Connect(account)) = action {
-					if Some(account) == own && self.messaging.accounts.iter().any(|saved| saved.id == account && saved.has_token)
+					if Some(account) == own
+						&& self
+							.messaging
+							.accounts
+							.iter()
+							.any(|saved| saved.id == account && saved.has_token)
 						&& self.secondary_voice.begin(account)
 					{
-						if !self.store.as_mut().is_some_and(|store| store.remaining(std::time::Instant::now()).is_none() && store.load_account(self.state.generation, account, std::time::Instant::now())) {
+						if !self.store.as_mut().is_some_and(|store| {
+							store.remaining(std::time::Instant::now()).is_none()
+								&& store.load_account(
+									self.state.generation,
+									account,
+									std::time::Instant::now(),
+								)
+						}) {
 							self.secondary_voice.stop();
 						}
 					}
 				} else if let Some(action) = action {
-					if matches!(action, ui::secondary_voice::Action::Close) && self.secondary_voice.loading()
-						&& let Some(store) = &mut self.store { store.cancel_load(); }
+					if matches!(action, ui::secondary_voice::Action::Close)
+						&& self.secondary_voice.loading()
+						&& let Some(store) = &mut self.store
+					{
+						store.cancel_load();
+					}
 					self.secondary_voice.action(action, &self.state);
 				}
 				let parallel = self.secondary_voice.account().is_some();
 				self.voice.set_parallel_voice(parallel);
-				if let Some(connection) = &self.connection { connection.parallel_voice.store(parallel, std::sync::atomic::Ordering::Release); }
-				let secondary_held = ctx.input(|input| input.focused && input.key_down(egui::Key::F8))
-					&& !ctx.egui_wants_keyboard_input() && self.secondary_voice.ptt_mode();
+				if let Some(connection) = &self.connection {
+					connection
+						.parallel_voice
+						.store(parallel, std::sync::atomic::Ordering::Release);
+				}
+				let secondary_held = ctx
+					.input(|input| input.focused && input.key_down(egui::Key::F8))
+					&& !ctx.egui_wants_keyboard_input()
+					&& self.secondary_voice.ptt_mode();
 				let block_primary = secondary_held && self.messaging.secondary_voice.exclusive;
 				if block_primary {
 					self.voice.set_route_blocked(true);
@@ -7623,8 +7654,10 @@ impl eframe::App for Desktop {
 					self.secondary_voice.set_ptt(secondary_held);
 					self.voice.set_route_blocked(false);
 				}
-				self.secondary_voice.poll(&self.runtime, &self.messaging, ctx);
-				self.secondary_voice.view(&mut self.messaging.secondary_voice, &self.state);
+				self.secondary_voice
+					.poll(&self.runtime, &self.messaging, ctx);
+				self.secondary_voice
+					.view(&mut self.messaging.secondary_voice, &self.state);
 			} else {
 				self.voice.set_route_blocked(false);
 			}

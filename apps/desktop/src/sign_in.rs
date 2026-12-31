@@ -380,7 +380,11 @@ impl Desktop {
 			return;
 		}
 		if self.secondary_voice.account() == Some(account) {
-			if self.secondary_voice.loading() && let Some(store) = &mut self.store { store.cancel_load(); }
+			if self.secondary_voice.loading()
+				&& let Some(store) = &mut self.store
+			{
+				store.cancel_load();
+			}
 			self.secondary_voice.stop();
 		}
 		self.messaging.accounts.retain(|saved| saved.id != account);

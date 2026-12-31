@@ -1569,7 +1569,9 @@ async fn run_recoverable(
 	#[cfg(test)] test_endpoints: Option<(&str, &str)>,
 ) -> Result<(), Failure> {
 	let initial_url = validated_url(&initial_url)?;
-	let activity_enabled = activity.as_ref().is_some_and(|activity| !activity.voice_only);
+	let activity_enabled = activity
+		.as_ref()
+		.is_some_and(|activity| !activity.voice_only);
 	let ignore_observation = |_| Ok(());
 	let mut activity = activity.unwrap_or_else(|| ActivityInput {
 		parallel_voice: Arc::new(AtomicBool::new(false)),

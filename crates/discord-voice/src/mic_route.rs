@@ -6,12 +6,22 @@ pub struct MicRoute(AtomicU64);
 
 impl MicRoute {
 	pub fn set_blocked(&self, blocked: bool) {
-		let _ = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-			if (current & 1 != 0) == blocked { None } else { current.checked_add(1) }
-		});
+		let _ = self
+			.0
+			.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+				if (current & 1 != 0) == blocked {
+					None
+				} else {
+					current.checked_add(1)
+				}
+			});
 	}
-	pub fn revision(&self) -> u64 { self.0.load(Ordering::Acquire) }
-	pub fn allows(&self, revision: u64) -> bool { revision & 1 == 0 && self.revision() == revision }
+	pub fn revision(&self) -> u64 {
+		self.0.load(Ordering::Acquire)
+	}
+	pub fn allows(&self, revision: u64) -> bool {
+		revision & 1 == 0 && self.revision() == revision
+	}
 }
 
 #[cfg(test)]

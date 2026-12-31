@@ -119,7 +119,9 @@ pub struct Audio {
 impl Audio {
 	/// Set the output preference for this separate soundboard player before starting a clip.
 	pub fn output_device(&mut self, device: Option<String>) {
-		if let Ok(mut selection) = self.gate.output_device.lock() { *selection = device; }
+		if let Ok(mut selection) = self.gate.output_device.lock() {
+			*selection = device;
+		}
 	}
 	/// Replace playback with a validated attachment or SoundCloud track; fetching and output
 	/// stay on the worker.

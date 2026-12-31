@@ -488,13 +488,27 @@ struct Rejoin {
 }
 
 #[derive(Clone, Copy)]
-struct SoundEffect { generation: u64, channel: Id, request: u64, sound: Id, volume: f32 }
+struct SoundEffect {
+	generation: u64,
+	channel: Id,
+	request: u64,
+	sound: Id,
+	volume: f32,
+}
 
 impl SoundEffect {
 	fn allowed(self, state: &State) -> bool {
-		!state.demo && state.auth == client_core::auth::AuthState::Authenticated && state.gateway_connected && state.generation == self.generation && state.voice.active.as_ref().is_some_and(|call|
-			call.channel == self.channel && call.request == self.request
-			&& call.phase == Phase::Connected && !call.deafened && !call.server_deafened)
+		!state.demo
+			&& state.auth == client_core::auth::AuthState::Authenticated
+			&& state.gateway_connected
+			&& state.generation == self.generation
+			&& state.voice.active.as_ref().is_some_and(|call| {
+				call.channel == self.channel
+					&& call.request == self.request
+					&& call.phase == Phase::Connected
+					&& !call.deafened
+					&& !call.server_deafened
+			})
 	}
 }
 
@@ -533,7 +547,9 @@ pub struct Voice {
 impl Voice {
 	pub fn set_parallel_voice(&mut self, enabled: bool) {
 		self.parallel_voice = enabled;
-		if enabled { self.rejoin = None; }
+		if enabled {
+			self.rejoin = None;
+		}
 	}
 	pub fn set_route_blocked(&mut self, blocked: bool) {
 		self.route.set_blocked(blocked);
@@ -723,9 +739,23 @@ impl Voice {
 		let Event::Voice(event) = event else {
 			return None;
 		};
-		if let voice::Event::SoundboardPlayed { channel, request, sound, volume } = event {
-			let effect = SoundEffect { generation: state.generation, channel: *channel, request: *request, sound: *sound, volume: *volume };
-			if effect.allowed(state) { self.soundboard_pending = Some(effect); }
+		if let voice::Event::SoundboardPlayed {
+			channel,
+			request,
+			sound,
+			volume,
+		} = event
+		{
+			let effect = SoundEffect {
+				generation: state.generation,
+				channel: *channel,
+				request: *request,
+				sound: *sound,
+				volume: *volume,
+			};
+			if effect.allowed(state) {
+				self.soundboard_pending = Some(effect);
+			}
 			return None;
 		}
 		// A rejoin waits for the departure it asked for: Discord ignores a join for a channel it
@@ -1073,7 +1103,11 @@ impl Voice {
 			let (channel, request) = (call.channel, call.request);
 			self.rejoin = None;
 			self.stop();
-			state.apply_voice(voice::Event::Failed { channel, request, message });
+			state.apply_voice(voice::Event::Failed {
+				channel,
+				request,
+				message,
+			});
 			return None; // no retry/leave race against another authenticated session
 		}
 
@@ -1296,23 +1330,64 @@ impl Voice {
 			),
 		}
 	}
-	fn poll_soundboard(&mut self, runtime: &Runtime, state: &State, ui: &ui::MessagingUi, ctx: &egui::Context) {
-		if self.soundboard_playing.is_some_and(|effect| !effect.allowed(state)) {
+	fn poll_soundboard(
+		&mut self,
+		runtime: &Runtime,
+		state: &State,
+		ui: &ui::MessagingUi,
+		ctx: &egui::Context,
+	) {
+		if self
+			.soundboard_playing
+			.is_some_and(|effect| !effect.allowed(state))
+		{
 			self.soundboard_player.stop();
 			self.soundboard_playing = None;
 		}
-		if let Some(effect) = self.soundboard_pending.take().filter(|effect| effect.allowed(state)) {
+		if let Some(effect) = self
+			.soundboard_pending
+			.take()
+			.filter(|effect| effect.allowed(state))
+		{
 			self.soundboard_player.stop();
-			self.soundboard_player.output_device(ui.voice_output.clone());
-			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
-			let attachment = model::Attachment { id: effect.sound, filename: "soundboard.ogg".into(), description: None, content_type: None, size: 0, media: Default::default(), spoiler: false, duration_ms: None, waveform: Vec::new() };
-			if self.soundboard_player.start(attachment, ui::AudioOrigin::Sound, runtime.handle(), ctx, false).is_ok() {
+			self.soundboard_player
+				.output_device(ui.voice_output.clone());
+			self.soundboard_player
+				.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+			let attachment = model::Attachment {
+				id: effect.sound,
+				filename: "soundboard.ogg".into(),
+				description: None,
+				content_type: None,
+				size: 0,
+				media: Default::default(),
+				spoiler: false,
+				duration_ms: None,
+				waveform: Vec::new(),
+			};
+			if self
+				.soundboard_player
+				.start(
+					attachment,
+					ui::AudioOrigin::Sound,
+					runtime.handle(),
+					ctx,
+					false,
+				)
+				.is_ok()
+			{
 				self.soundboard_playing = Some(effect);
 			}
 		}
 		if let Some(effect) = self.soundboard_playing {
-			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
-			if matches!(self.soundboard_player.poll().state, crate::audio::State::Ended | crate::audio::State::Failed(_) | crate::audio::State::Idle) {
+			self.soundboard_player
+				.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+			if matches!(
+				self.soundboard_player.poll().state,
+				crate::audio::State::Ended
+					| crate::audio::State::Failed(_)
+					| crate::audio::State::Idle
+			) {
 				self.soundboard_playing = None;
 			}
 		}
@@ -1525,7 +1600,8 @@ impl Voice {
 		if let Some(live) = &mut self.live {
 			let call = state.voice.active.as_ref().expect("matching active call");
 			let deafened = call.deafened || call.server_deafened;
-			let muted = microphone_muted(state, call, ui) || !self.route.allows(self.route.revision());
+			let muted =
+				microphone_muted(state, call, ui) || !self.route.allows(self.route.revision());
 			live.audio.set_controls(muted, deafened);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
@@ -2351,7 +2427,8 @@ impl Voice {
 			pending.channel,
 			ui.voice_push_to_talk,
 			ui.voice_ptt_active,
-		) || ui.voice_ptm_active || !self.route.allows(self.route.revision());
+		) || ui.voice_ptm_active
+			|| !self.route.allows(self.route.revision());
 		let input_enabled = state.can_speak(pending.channel);
 		let stage = pending.guild.is_some()
 			&& pending.peer.is_none()

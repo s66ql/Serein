@@ -108,8 +108,14 @@ fn open_output(
 	generation: u64,
 ) -> Result<cpal::Stream, &'static str> {
 	let host = cpal::default_host();
-	let selected = gate.output_device.lock().ok().and_then(|selection| selection.clone());
-	let device = selected.as_deref().and_then(|id| id.parse().ok())
+	let selected = gate
+		.output_device
+		.lock()
+		.ok()
+		.and_then(|selection| selection.clone());
+	let device = selected
+		.as_deref()
+		.and_then(|id| id.parse().ok())
 		.and_then(|id| host.device_by_id(&id))
 		.or_else(|| host.default_output_device())
 		.ok_or("No audio output device")?;

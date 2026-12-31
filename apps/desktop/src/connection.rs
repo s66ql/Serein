@@ -253,10 +253,34 @@ impl Connection {
 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
 		ctx: egui::Context,
 	) -> Self {
-		Self::start_mode(runtime, secret, generation, expected_user, token_account, cached_presence, ctx, false)
+		Self::start_mode(
+			runtime,
+			secret,
+			generation,
+			expected_user,
+			token_account,
+			cached_presence,
+			ctx,
+			false,
+		)
 	}
-	pub fn start_secondary(runtime: &Handle, secret: Arc<SessionSecret>, generation: u64, account: model::Id, ctx: egui::Context) -> Self {
-		Self::start_mode(runtime, secret, generation, Some(account), Some(account), Default::default(), ctx, true)
+	pub fn start_secondary(
+		runtime: &Handle,
+		secret: Arc<SessionSecret>,
+		generation: u64,
+		account: model::Id,
+		ctx: egui::Context,
+	) -> Self {
+		Self::start_mode(
+			runtime,
+			secret,
+			generation,
+			Some(account),
+			Some(account),
+			Default::default(),
+			ctx,
+			true,
+		)
 	}
 	#[allow(clippy::too_many_arguments)]
 	fn start_mode(
