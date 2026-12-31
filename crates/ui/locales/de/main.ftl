@@ -7131,3 +7131,9 @@ server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitgl
 
 voice-soundboard-title = Soundboard
 voice-soundboard-refresh = Aktualisieren
+
+voice-secondary-call = Zweiter Sprachanruf
+voice-secondary-account = Anderes Konto auswählen
+voice-secondary-channel = Sprachkanal beitreten
+voice-secondary-exclusive = Exklusives Mikrofon
+voice-secondary-ptt = F8 zum Sprechen halten, während Serein fokussiert ist

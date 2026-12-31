@@ -7215,3 +7215,9 @@ server-members-ban-partial-error = Не удалось забанить неко
 
 voice-soundboard-title = Звуковая панель
 voice-soundboard-refresh = Обновить
+
+voice-secondary-call = Второй голосовой вызов
+voice-secondary-account = Выбрать другую учётную запись
+voice-secondary-channel = Войти в голосовой канал
+voice-secondary-exclusive = Эксклюзивный микрофон
+voice-secondary-ptt = Удерживайте F8 для разговора в активном окне Serein

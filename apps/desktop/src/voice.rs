@@ -489,6 +489,7 @@ struct Rejoin {
 
 #[derive(Default)]
 pub struct Voice {
+	route: Arc<discord_voice::MicRoute>,
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
 	screen: crate::screen::Screen,
@@ -515,6 +516,18 @@ pub struct Voice {
 	pub gateway_check: bool,
 }
 impl Voice {
+	pub fn set_route_blocked(&mut self, blocked: bool) {
+		self.route.set_blocked(blocked);
+		if blocked && let Some(live) = &self.live {
+			let deafened = live.controls.borrow().deafened;
+			live.audio.set_controls(true, deafened);
+			live.controls.send_if_modified(|control| {
+				let changed = !control.muted;
+				control.muted = true;
+				changed
+			});
+		}
+	}
 	/// Hands over the renderer's paint-only handle once it exists; `None` keeps full repaints.
 	pub fn set_presenter(&mut self, presenter: Option<eframe::PaintOnlyRequester>) {
 		if self.presenter.is_none() {
@@ -1454,7 +1467,7 @@ impl Voice {
 		if let Some(live) = &mut self.live {
 			let call = state.voice.active.as_ref().expect("matching active call");
 			let deafened = call.deafened || call.server_deafened;
-			let muted = microphone_muted(state, call, ui);
+			let muted = microphone_muted(state, call, ui) || !self.route.allows(self.route.revision());
 			live.audio.set_controls(muted, deafened);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
@@ -2280,7 +2293,7 @@ impl Voice {
 			pending.channel,
 			ui.voice_push_to_talk,
 			ui.voice_ptt_active,
-		) || ui.voice_ptm_active;
+		) || ui.voice_ptm_active || !self.route.allows(self.route.revision());
 		let input_enabled = state.can_speak(pending.channel);
 		let stage = pending.guild.is_some()
 			&& pending.peer.is_none()
@@ -2386,10 +2399,11 @@ impl Voice {
 		let transport_failure = failure.clone();
 		let status_failure = failure.clone();
 		let wake = ctx.clone();
+		let route = self.route.clone();
 		let task = runtime.spawn(async move {
 			let status = send.clone();
 			let status_wake = wake.clone();
-			let result = discord_voice::run_with_identity(
+			let result = discord_voice::run_with_identity_guard(
 				credentials,
 				capture,
 				playback,
@@ -2441,6 +2455,7 @@ impl Voice {
 					Ok(())
 				},
 				media_identity,
+				Some(route),
 			)
 			.await;
 			if let Err(error) = result {

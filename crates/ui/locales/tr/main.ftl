@@ -7043,3 +7043,9 @@ server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını ya
 
 voice-soundboard-title = Ses panosu
 voice-soundboard-refresh = Yenile
+
+voice-secondary-call = İkinci sesli arama
+voice-secondary-account = Başka bir hesap seç
+voice-secondary-channel = Bir ses kanalına katıl
+voice-secondary-exclusive = Özel mikrofon
+voice-secondary-ptt = Serein odaktayken konuşmak için F8 tuşunu basılı tut

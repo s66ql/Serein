@@ -7236,3 +7236,9 @@ server-members-ban-partial-error = Discord could not ban some of these members
 
 voice-soundboard-title = Soundboard
 voice-soundboard-refresh = Refresh
+
+voice-secondary-call = Second voice call
+voice-secondary-account = Choose another account
+voice-secondary-channel = Join a voice channel
+voice-secondary-exclusive = Exclusive microphone
+voice-secondary-ptt = Hold F8 to talk while Serein is focused

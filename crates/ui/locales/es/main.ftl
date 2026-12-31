@@ -7136,3 +7136,9 @@ server-members-ban-partial-error = Discord no pudo banear a algunos de los miemb
 
 voice-soundboard-title = Panel de sonidos
 voice-soundboard-refresh = Actualizar
+
+voice-secondary-call = Segunda llamada de voz
+voice-secondary-account = Elegir otra cuenta
+voice-secondary-channel = Unirse a un canal de voz
+voice-secondary-exclusive = Micrófono exclusivo
+voice-secondary-ptt = Mantén F8 para hablar cuando Serein tiene el foco

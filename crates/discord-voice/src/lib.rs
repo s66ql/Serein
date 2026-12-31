@@ -8,6 +8,8 @@ mod diagnostics;
 mod jitter;
 mod limiter;
 mod microphone;
+mod mic_route;
+pub use mic_route::MicRoute;
 mod mixer;
 mod presentation;
 pub mod screen;
@@ -32,7 +34,7 @@ mod video_receive;
 mod video_sps;
 pub use crypto::Identity;
 pub use teardown::wait_for_media_threads;
-pub use transport::{DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity, watch_stream};
+pub use transport::{DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity, run_with_identity_guard, watch_stream};
 pub use video_receive::{RemoteFrame, VideoSink};
 pub mod camera_video;
 

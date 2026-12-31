@@ -7212,3 +7212,9 @@ server-members-ban-partial-error = Nie udało się zbanować części wybranych 
 
 voice-soundboard-title = Panel dźwięków
 voice-soundboard-refresh = Odśwież
+
+voice-secondary-call = Drugie połączenie głosowe
+voice-secondary-account = Wybierz inne konto
+voice-secondary-channel = Dołącz do kanału głosowego
+voice-secondary-exclusive = Wyłączność mikrofonu
+voice-secondary-ptt = Przytrzymaj F8, aby mówić, gdy Serein jest aktywny

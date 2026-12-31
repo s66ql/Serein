@@ -7025,3 +7025,9 @@ server-members-ban-partial-error = Discord は選択したメンバーの一部�
 
 voice-soundboard-title = サウンドボード
 voice-soundboard-refresh = 更新
+
+voice-secondary-call = 2つ目の音声通話
+voice-secondary-account = 別のアカウントを選択
+voice-secondary-channel = ボイスチャンネルに参加
+voice-secondary-exclusive = マイクの排他使用
+voice-secondary-ptt = Serein にフォーカスがある間、F8 を押して話す
