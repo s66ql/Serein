@@ -12,6 +12,7 @@ mod recovery_tests;
 pub mod remote_auth;
 mod thread_events;
 mod voice;
+mod voice_scope;
 #[cfg(debug_assertions)]
 pub use activity::debug_spotify_check;
 use client_core::{
@@ -24,7 +25,7 @@ use futures_util::{SinkExt, StreamExt};
 use model::{Freshness, Id, Member, MemberList};
 use std::{
 	collections::BTreeMap,
-	sync::Arc,
+	sync::{Arc, atomic::AtomicBool},
 	time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
@@ -144,6 +145,7 @@ fn dispatch_label(name: &str) -> &'static str {
 		"CHANNEL_INFO",
 		"VOICE_CHANNEL_START_TIME_UPDATE",
 		"VOICE_STATE_UPDATE",
+		"VOICE_CHANNEL_EFFECT_SEND",
 		"VOICE_SERVER_UPDATE",
 		"STAGE_INSTANCE_CREATE",
 		"STAGE_INSTANCE_UPDATE",
@@ -1458,6 +1460,8 @@ pub async fn run_with_activity(
 		subscriptions,
 		controls,
 		Some(ActivityInput {
+			parallel_voice: Arc::new(AtomicBool::new(false)),
+			voice_only: false,
 			receiver: activity.0,
 			own_presence: activity.1,
 			member_queries: activity.2,
@@ -1480,6 +1484,8 @@ pub async fn run_with_activity_recovery(
 	subscriptions: watch::Receiver<Option<MemberSubscription>>,
 	controls: mpsc::Receiver<client_core::voice::Command>,
 	reconnect: Arc<Notify>,
+	parallel_voice: Arc<AtomicBool>,
+	voice_only: bool,
 	activity: (
 		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
@@ -1497,6 +1503,8 @@ pub async fn run_with_activity_recovery(
 		subscriptions,
 		controls,
 		Some(ActivityInput {
+			parallel_voice,
+			voice_only,
 			receiver: activity.0,
 			own_presence: activity.1,
 			member_queries: activity.2,
@@ -1513,6 +1521,8 @@ pub async fn run_with_activity_recovery(
 	.await
 }
 struct ActivityInput<'a> {
+	parallel_voice: Arc<AtomicBool>,
+	voice_only: bool,
 	spotify: watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 	member_queries: watch::Receiver<client_core::member_search::Queries>,
 	receiver: watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
@@ -1559,9 +1569,13 @@ async fn run_recoverable(
 	#[cfg(test)] test_endpoints: Option<(&str, &str)>,
 ) -> Result<(), Failure> {
 	let initial_url = validated_url(&initial_url)?;
-	let activity_enabled = activity.is_some();
+	let activity_enabled = activity
+		.as_ref()
+		.is_some_and(|activity| !activity.voice_only);
 	let ignore_observation = |_| Ok(());
 	let mut activity = activity.unwrap_or_else(|| ActivityInput {
+		parallel_voice: Arc::new(AtomicBool::new(false)),
+		voice_only: false,
 		receiver: watch::channel(Vec::new()).1,
 		spotify: watch::channel(None).1,
 		member_queries: watch::channel(Default::default()).1,
@@ -1665,6 +1679,8 @@ async fn run_session(
 	let mut afk_open = activity_enabled;
 	let mut spotify_open = activity_enabled;
 	let ActivityInput {
+		parallel_voice,
+		voice_only: _,
 		receiver: activity,
 		spotify,
 		member_queries,
@@ -1694,6 +1710,7 @@ async fn run_session(
 	let mut owner_id = None;
 	let mut attempt = 0;
 	let mut calls = voice::Calls::default();
+	calls.parallel_voice = parallel_voice.clone();
 	// Survives RESUME: the service keeps delivering to lists subscribed before the drop.
 	let mut retired_lists: Vec<RetiredList> = Vec::new();
 	// Servers whose channel ranges this session may still hold; also survives RESUME.
@@ -2415,7 +2432,7 @@ async fn run_session(
 										calls.users.clear();
 									}
 									"RESUMED" => { emit(Event::Interaction(client_core::interactions::Event::Session(state.session.clone().ok_or(Failure::Protocol)?)))?; emit(Event::Resumed)?; state.failures = 0; ready_at = Some(Instant::now()); },
-									"CALL_CREATE" | "CALL_UPDATE" | "CALL_DELETE" | "CHANNEL_INFO" | "VOICE_CHANNEL_START_TIME_UPDATE" | "VOICE_STATE_UPDATE" | "VOICE_SERVER_UPDATE" | "STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" | "STAGE_INSTANCE_DELETE" | "STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => calls.dispatch(packet.t.as_deref().unwrap_or(""),packet.d.get().as_bytes(),owner_id,&emit)?,
+									"CALL_CREATE" | "CALL_UPDATE" | "CALL_DELETE" | "CHANNEL_INFO" | "VOICE_CHANNEL_START_TIME_UPDATE" | "VOICE_STATE_UPDATE" | "VOICE_CHANNEL_EFFECT_SEND" | "VOICE_SERVER_UPDATE" | "STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" | "STAGE_INSTANCE_DELETE" | "STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => calls.dispatch(packet.t.as_deref().unwrap_or(""),packet.d.get().as_bytes(),owner_id,&emit)?,
 									"THREAD_MEMBER_LIST_UPDATE" => {
 										if let Some(active) = &mut active_members {
 											match active.thread_update(packet.d.get().as_bytes()) {
@@ -3239,7 +3256,7 @@ mod tests {
 	                let result = run_inner(
 	                    Arc::new(SessionSecret::from_owner_input("synthetic-owner-session".into()).unwrap()),
 	                    "wss://gateway.discord.gg/".into(), watch::channel(None).1,
-	                    mpsc::channel(1).1, Some(ActivityInput { spotify: watch::channel(None).1, member_queries: watch::channel(Default::default()).1, receiver, own_presence: presence_receiver, afk: watch::channel(false).1, observe: &|value| { observations.send_replace(value); Ok(()) } }), |_| Ok(()), Some(&endpoint),
+	                    mpsc::channel(1).1, Some(ActivityInput { parallel_voice: Arc::new(AtomicBool::new(false)), voice_only: false, spotify: watch::channel(None).1, member_queries: watch::channel(Default::default()).1, receiver, own_presence: presence_receiver, afk: watch::channel(false).1, observe: &|value| { observations.send_replace(value); Ok(()) } }), |_| Ok(()), Some(&endpoint),
 	                ).await;
 	                finished.send(()).unwrap();
 	                result

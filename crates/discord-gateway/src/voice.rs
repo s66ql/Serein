@@ -52,6 +52,8 @@ struct EarlyServer {
 
 #[derive(Default)]
 pub(super) struct Calls {
+	/// Opt-in separate authenticated sessions; never permits same-guild duplication.
+	pub(super) parallel_voice: std::sync::Arc<std::sync::atomic::AtomicBool>,
 	pub(super) allowed: BTreeMap<Id, Option<Id>>,
 	pub(super) active: Option<(Id, u64)>,
 	active_guild: Option<Id>,
@@ -1065,6 +1067,22 @@ impl Calls {
 	) -> Result<(), Failure> {
 		let session = state.session_id.take().map(Zeroizing::new);
 		let own = owner == Some(state.user_id);
+		// The user can have another distinct-scope session. Do not mistake its own
+		// update for our call's move or departure; still accept our scope's leave and
+		// same-guild replacement. A matching session across guilds remains a real move.
+		if own
+			&& self
+				.parallel_voice
+				.load(std::sync::atomic::Ordering::Acquire)
+			&& self.active.is_some()
+			&& crate::voice_scope::foreign_scope(
+				self.active_guild.map(|id| id.0),
+				state.guild_id.map(|id| id.0),
+				self.active_session.as_ref().map(|secret| secret.expose()),
+				session.as_ref().map(|session| session.as_str()),
+			) {
+			return Ok(());
+		}
 		if own
 			&& state.channel_id.is_none()
 			&& let Some((channel, request, _)) = self
@@ -1276,6 +1294,36 @@ impl Calls {
 		emit: &impl Fn(Event) -> Result<(), Failure>,
 	) -> Result<(), Failure> {
 		match kind {
+			"VOICE_CHANNEL_EFFECT_SEND" => {
+				#[derive(serde::Deserialize)]
+				struct Effect {
+					channel_id: Id,
+					guild_id: Option<Id>,
+					sound_id: Option<Id>,
+					sound_volume: Option<f32>,
+				}
+				// Emoji-only effects and malformed optional media do not end the Gateway.
+				if let Ok(effect) = decode::<Effect>(data)
+					&& let Some((channel, request)) = self.active
+					&& self.session_confirmed
+					&& self.active_guild.is_some()
+					&& effect
+						.guild_id
+						.is_none_or(|guild| self.active_guild == Some(guild))
+					&& channel == effect.channel_id
+					&& let Some(sound) = effect.sound_id
+				{
+					let volume = effect.sound_volume.unwrap_or(1.0);
+					if volume.is_finite() && (0.0..=1.0).contains(&volume) {
+						emit(Event::Voice(voice::Event::SoundboardPlayed {
+							channel,
+							request,
+							sound,
+							volume,
+						}))?;
+					}
+				}
+			}
 			"STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => {
 				self.stream_dispatch(kind, data, emit)?;
 			}
@@ -1533,6 +1581,98 @@ pub fn debug_voice_state_retry_check() {
 mod tests {
 	use super::*;
 	use std::sync::Mutex;
+
+	#[test]
+	fn separate_session_preserves_other_scope_but_honors_own_departure() {
+		for (own_guild, other_guild) in [
+			(None, Some(Id(10))),
+			(Some(Id(10)), None),
+			(Some(Id(10)), Some(Id(11))),
+		] {
+			let mut calls = Calls {
+				active: Some((Id(20), 5)),
+				active_guild: own_guild,
+				active_session: Some(Secret::new("local".into()).unwrap()),
+				session_confirmed: true,
+				..Default::default()
+			};
+			calls.allowed.insert(Id(20), own_guild);
+			calls.allowed.insert(Id(21), other_guild);
+			calls
+				.parallel_voice
+				.store(true, std::sync::atomic::Ordering::Release);
+			let events = Mutex::new(Vec::new());
+			let emit = |event| {
+				events.lock().unwrap().push(event);
+				Ok(())
+			};
+			for other_channel in [Some(Id(21)), None] {
+				let data = serde_json::to_vec(&json!({"guild_id":other_guild,"channel_id":other_channel,"user_id":Id(1),"session_id":"other-session"})).unwrap();
+				calls
+					.dispatch("VOICE_STATE_UPDATE", &data, Some(Id(1)), &emit)
+					.unwrap();
+				assert_eq!(calls.active, Some((Id(20), 5)));
+			}
+			let data = serde_json::to_vec(
+				&json!({"guild_id":own_guild,"channel_id":null,"user_id":Id(1),"session_id":"local"}),
+			)
+			.unwrap();
+			calls
+				.dispatch("VOICE_STATE_UPDATE", &data, Some(Id(1)), &emit)
+				.unwrap();
+			assert!(calls.active.is_none());
+		}
+	}
+
+	#[test]
+	fn soundboard_effect_is_limited_to_confirmed_call_and_valid_volume() {
+		let mut calls = Calls {
+			active: Some((Id(2), 7)),
+			active_guild: Some(Id(3)),
+			..Default::default()
+		};
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		let dispatch = |calls: &mut Calls, body: serde_json::Value| {
+			calls
+				.dispatch(
+					"VOICE_CHANNEL_EFFECT_SEND",
+					&serde_json::to_vec(&body).unwrap(),
+					Some(Id(1)),
+					&emit,
+				)
+				.unwrap();
+		};
+		let valid = json!({"channel_id":"2","guild_id":"3","sound_id":"4","sound_volume":0.5});
+		dispatch(&mut calls, valid.clone());
+		calls.session_confirmed = true;
+		dispatch(
+			&mut calls,
+			json!({"channel_id":"9","sound_id":"4","sound_volume":0.5}),
+		);
+		dispatch(
+			&mut calls,
+			json!({"channel_id":"2","guild_id":"9","sound_id":"4"}),
+		);
+		dispatch(
+			&mut calls,
+			json!({"channel_id":"2","sound_id":"4","sound_volume":2.0}),
+		);
+		dispatch(
+			&mut calls,
+			json!({"channel_id":"2","emoji":{"name":"test"}}),
+		);
+		dispatch(&mut calls, valid);
+		let events = events.into_inner().unwrap();
+		assert_eq!(events.len(), 1);
+		assert!(
+			matches!(&events[0], Event::Voice(voice::Event::SoundboardPlayed { channel: Id(2), request: 7, sound: Id(4), volume }) if *volume == 0.5)
+		);
+	}
+
 	#[test]
 	fn optional_login_users_are_bounded_without_rejecting_the_session() {
 		{

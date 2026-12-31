@@ -442,6 +442,35 @@ pub async fn run_with_identity(
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
+	run_with_identity_guard(
+		credentials,
+		capture,
+		playback,
+		controls,
+		camera,
+		remote_video,
+		stream_audio,
+		emit,
+		identity,
+		None,
+	)
+	.await
+}
+
+/// Optional account-local microphone fence, checked at capture and packet send.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_with_identity_guard(
+	credentials: VoiceConnection,
+	capture: Receiver<Frame>,
+	playback: SyncSender<crate::PlaybackFrame>,
+	controls: watch::Receiver<Controls>,
+	camera: Option<Receiver<crate::camera_video::Frame>>,
+	remote_video: Option<VideoSink>,
+	stream_audio: crate::stream_playout::Sources,
+	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
+	identity: Arc<Identity>,
+	route: Option<Arc<crate::MicRoute>>,
+) -> Result<(), &'static str> {
 	let url = endpoint(&credentials.endpoint)?;
 	crate::timer::isolated("serein-voice", move || {
 		run_inner(
@@ -456,6 +485,7 @@ pub async fn run_with_identity(
 			identity,
 			url,
 			false,
+			route,
 		)
 	})
 	.await
@@ -473,6 +503,7 @@ async fn run_inner(
 	identity: Arc<Identity>,
 	url: String,
 	local_test: bool,
+	route: Option<Arc<crate::MicRoute>>,
 ) -> Result<(), &'static str> {
 	let video_capable = camera.is_some() || remote_video.is_some();
 	let (decoder, lost) = match remote_video.map(spawn_decoder).transpose()? {
@@ -586,6 +617,7 @@ async fn run_inner(
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
 	let mut capture_pacer = crate::capture::CapturePacer::default();
+	let mut route_revision = route.as_ref().map_or(0, |route| route.revision());
 	let mut capture_at = Instant::now();
 	let mut capture_enabled = false;
 	let mut capture_reset = true;
@@ -779,15 +811,19 @@ async fn run_inner(
 					   capture_at = now;
 					   capture_enabled = enabled;
 					   capture_reset = false;
-					   let latest=if waiting {
+					   let revision=route.as_ref().map_or(0, |route| route.revision());
+					   let route_changed=revision!=route_revision;
+					   route_revision=revision;
+					   let route_open=route.as_ref().is_none_or(|route|route.allows(revision)) && !route_changed;
+					   let latest=if waiting && route_open {
 						   capture_pacer.preview(&capture)
 					   } else {
-						   capture_pacer.next(&capture,enabled && !control.muted && !control.deafened,stalled)
+						   capture_pacer.next(&capture,enabled && !control.muted && !control.deafened && route_open,stalled)
 					   };
 					   local_activity=if (enabled || waiting) && !control.muted && !control.deafened && !stalled {
 						   crate::activity::hold_at(latest.as_ref().map_or(0.0, |frame| frame.iter().filter(|s| s.is_finite()).map(|s| s*s).sum()),local_activity,control.activity_threshold_db)
 					   } else {0};
-					   let active=enabled && !control.muted && !control.deafened && latest.is_some();
+					   let active=enabled && !control.muted && !control.deafened && route_open && latest.is_some();
 					   // Other participants keep the last speaking notification, so it follows detected
 					   // activity or held Push to Talk, not the presence of frames: an open microphone or
 					   // the gate's release margin keeps frames coming in silence.
@@ -816,7 +852,7 @@ async fn run_inner(
 						   let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&sequence.to_be_bytes());header[4..8].copy_from_slice(&timestamp.to_be_bytes());header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 						   let wire=encryption.as_mut().ok_or("Missing voice transport key")?.seal(&header,&data)?;
 						   metrics.finish(crate::diagnostics::Stage::Encode, start);
-						   if let Some(socket)=&udp {udp_failures.send(socket,&wire,"Voice UDP send failed")?;}
+						   if (!active || route.as_ref().is_none_or(|route| route.allows(revision))) && let Some(socket)=&udp {udp_failures.send(socket,&wire,"Voice UDP send failed")?;}
 						   sequence=sequence.wrapping_add(1);
 						   if speaking.sent(active) {json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;}
 					   }
@@ -3659,6 +3695,7 @@ mod tests {
 			Identity::generate(),
 			routed.into(),
 			true,
+			None,
 		));
 		// Loaded macOS release runners took ~9 s for the guild case; 10 s was too tight.
 		let pcm = timeout(Duration::from_secs(30), async {
@@ -3956,6 +3993,7 @@ mod tests {
 			Identity::generate(),
 			format!("ws://{address}"),
 			true,
+			None,
 		));
 
 		let test = timeout(Duration::from_secs(5), async {
@@ -4228,6 +4266,7 @@ mod tests {
 			Identity::generate(),
 			format!("ws://{address}"),
 			true,
+			None,
 		));
 		let pcm = timeout(Duration::from_secs(15), async {
 			let mut ready = 0;
@@ -4534,6 +4573,7 @@ mod tests {
 					Identity::generate(),
 					format!("ws://{address}"),
 					true,
+					None,
 				),
 			)
 			.await

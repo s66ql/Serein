@@ -240,6 +240,7 @@ pub fn toggle_self_voice(muted: bool, deafened: bool, deafen: bool) -> (bool, bo
 #[derive(Default)]
 pub struct State {
 	pub active: Option<Call>,
+	pub soundboard: crate::soundboard::State,
 	/// Last released local request: service departure or local-only abandonment.
 	pub departed: Option<(Id, u64)>,
 	/// A hangup the gateway stopped waiting for. Discord never confirmed it, but nothing
@@ -441,6 +442,13 @@ impl StageCommand {
 	}
 }
 pub enum Event {
+	/// One soundboard effect scoped to the locally confirmed call attempt.
+	SoundboardPlayed {
+		channel: Id,
+		request: u64,
+		sound: Id,
+		volume: f32,
+	},
 	/// Gateway accepted the current local transport candidate, scoped to its attempt.
 	SessionConfirmed {
 		channel: Id,
@@ -779,6 +787,49 @@ impl ClientState {
 					|| c.recipients.iter().any(|recipient| recipient.id == user))
 		})
 	}
+	pub fn soundboard_current_scope(&self) -> Option<crate::soundboard::Scope> {
+		let call = self.voice.active.as_ref()?;
+		Some(crate::soundboard::Scope {
+			channel: call.channel,
+			guild: call.guild?,
+			call: call.request,
+		})
+	}
+	/// Only the established guild call may issue soundboard actions.
+	pub fn soundboard_scope(&self) -> Option<crate::soundboard::Scope> {
+		let call = self.voice.active.as_ref()?;
+		let guild = call.guild?;
+		if self.demo
+			|| !self.gateway_connected
+			|| self.auth != AuthState::Authenticated
+			|| call.phase != Phase::Connected
+			|| call.server_muted
+			|| call.server_deafened
+			|| call.deafened
+			|| call.stage_listen_only()
+			|| self.permission(
+				call.channel,
+				model::permissions::SPEAK | model::permissions::USE_SOUNDBOARD,
+			) != Some(true)
+		{
+			return None;
+		}
+		Some(crate::soundboard::Scope {
+			channel: call.channel,
+			guild,
+			call: call.request,
+		})
+	}
+	pub fn soundboard_action(
+		&mut self,
+		action: crate::soundboard::Action,
+	) -> Option<crate::Command> {
+		let scope = self.soundboard_scope()?;
+		self.voice
+			.soundboard
+			.start(scope, action)
+			.map(crate::Command::Soundboard)
+	}
 	pub fn can_camera(&self, channel: Id) -> bool {
 		self.gateway_connected && self.has_camera_access(channel)
 	}
@@ -1049,6 +1100,7 @@ impl ClientState {
 	}
 	pub fn apply_voice(&mut self, event: Event) {
 		match event {
+			Event::SoundboardPlayed { .. } => {}
 			Event::RingFailed {
 				channel,
 				request,

@@ -7062,3 +7062,12 @@ server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습�
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+
+voice-soundboard-title = 사운드보드
+voice-soundboard-refresh = 새로 고침
+
+voice-secondary-call = 두 번째 음성 통화
+voice-secondary-account = 현재 계정에 통화 추가 (실험적)
+voice-secondary-channel = 음성 채널 참가
+voice-secondary-exclusive = 마이크 독점 사용
+voice-secondary-ptt = Serein에 포커스가 있을 때 F8을 눌러 말하기

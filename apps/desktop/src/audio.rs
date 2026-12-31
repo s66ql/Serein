@@ -52,6 +52,7 @@ pub struct Status {
 }
 
 struct Gate {
+	output_device: std::sync::Mutex<Option<String>>,
 	generation: AtomicU64,
 	paused: AtomicBool,
 	volume: AtomicU32,
@@ -66,6 +67,7 @@ struct Gate {
 impl Default for Gate {
 	fn default() -> Self {
 		Self {
+			output_device: Default::default(),
 			generation: AtomicU64::new(0),
 			paused: AtomicBool::new(false),
 			volume: AtomicU32::new(1.0f32.to_bits()),
@@ -115,6 +117,12 @@ pub struct Audio {
 	streaming: bool,
 }
 impl Audio {
+	/// Set the output preference for this separate soundboard player before starting a clip.
+	pub fn output_device(&mut self, device: Option<String>) {
+		if let Ok(mut selection) = self.gate.output_device.lock() {
+			*selection = device;
+		}
+	}
 	/// Replace playback with a validated attachment or SoundCloud track; fetching and output
 	/// stay on the worker.
 	pub fn start(

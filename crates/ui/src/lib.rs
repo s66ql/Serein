@@ -215,6 +215,7 @@ mod user_direct;
 mod user_menu;
 mod verification;
 pub use verification::webview_error;
+pub mod secondary_voice;
 mod voice;
 use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
@@ -665,6 +666,7 @@ pub struct MessagingUi {
 	pending_upload: Option<pending::Upload>,
 	pub clear_cache_requested: bool,
 	pub voice_available: bool,
+	pub secondary_voice: secondary_voice::View,
 	pub voice_switch_ready: bool,
 	voice_switch: Option<voice::CallSwitch>,
 	pub screen: screen::ScreenUi,
@@ -3261,6 +3263,9 @@ impl MessagingUi {
 						divider(ui);
 					}
 					self.voice_card_section(ui, state, commands);
+					divider(ui);
+				}
+				if self.secondary_voice.show(ui, state, &self.accounts) {
 					divider(ui);
 				}
 				// Reserved before the avatar so the identity hover fill stays behind it.

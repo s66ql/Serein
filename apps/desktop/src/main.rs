@@ -54,6 +54,7 @@ mod rendering_demo;
 #[cfg(target_os = "linux")]
 mod round_corners;
 mod screen;
+mod secondary_voice;
 #[cfg(feature = "demo")]
 mod server_settings_demo;
 mod server_upload;
@@ -1197,6 +1198,7 @@ struct Desktop {
 	avatar_clear_account: Option<model::Id>,
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
+	secondary_voice: secondary_voice::Secondary,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -3032,6 +3034,7 @@ impl Desktop {
 			avatar_start_failed: false,
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
+			secondary_voice: Default::default(),
 			runtime,
 			store,
 			cache,
@@ -4407,6 +4410,12 @@ impl Desktop {
 				channel: *channel,
 			}));
 		}
+		if let Command::Soundboard(request) = &command
+			&& (self.fixture_only || self.state.soundboard_scope() != Some(request.scope))
+		{
+			self.state.command_rejected(command);
+			return;
+		}
 		if let Command::Voice(control) = &command {
 			if self.state.demo || self.fixture_only {
 				self.state.status = "Voice calls are unavailable in the offline preview";
@@ -4419,6 +4428,18 @@ impl Desktop {
 				..
 			} = control
 			{
+				if self.secondary_voice.guild().is_some_and(|guild| {
+					self.state
+						.channel(*channel)
+						.is_some_and(|target| target.guild == Some(guild))
+				}) {
+					self.state.apply_voice(client_core::voice::Event::Failed {
+						channel: *channel,
+						request: *request,
+						message: "The second voice session is already in this server",
+					});
+					return;
+				}
 				let result = self.voice.begin(&self.state, *ring);
 				if let Err(message) = result {
 					self.state.apply_voice(client_core::voice::Event::Failed {
@@ -4773,7 +4794,8 @@ impl Desktop {
 					})
 				}
 				// The offline fixture has nothing to preload.
-				Command::Voice(_)
+				Command::Soundboard(_)
+				| Command::Voice(_)
 				| Command::CancelProfile
 				| Command::CancelSearch
 				| Command::Prefetch(_) => return,
@@ -6076,6 +6098,11 @@ impl Desktop {
 			}
 			match outcome {
 				credentials::Outcome::Loaded(result) => {
+					if self.secondary_voice.loading() {
+						self.secondary_voice
+							.loaded(result, self.runtime.handle(), ctx);
+						continue;
+					}
 					let switching = self.switching.take();
 					if let Ok(Some(secret)) = result {
 						// `connect()` already sets a "Connecting to Discord…" status; avoid
@@ -7231,7 +7258,7 @@ impl eframe::App for Desktop {
 		self.sync_fonts(ctx);
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
 		self.hotkeys.set_activity(
-			ctx.input(|input| input.raw.focused),
+			ctx.input(|input| input.focused),
 			// Only a text field makes a held key typing; a focused button must not end a hold.
 			ctx.text_edit_focused(),
 			self.state.voice.active.is_some(),
@@ -7576,8 +7603,69 @@ impl eframe::App for Desktop {
 		self.messaging.voice_ptm_active = self.state.voice.active.is_some()
 			&& (self.messaging.push_to_mute_down(ctx) || self.hotkeys.push_to_mute_down());
 		if self.state.auth == AuthState::Authenticated || self.state.demo {
+			if !self.state.demo && !self.fixture_only {
+				let action = self.messaging.secondary_voice.action.take();
+				let own = self.state.user.as_ref().map(|user| user.id);
+				if let Some(ui::secondary_voice::Action::Connect(account)) = action {
+					if Some(account) == own
+						&& self
+							.messaging
+							.accounts
+							.iter()
+							.any(|saved| saved.id == account && saved.has_token)
+						&& self.secondary_voice.begin(account)
+					{
+						if !self.store.as_mut().is_some_and(|store| {
+							store.remaining(std::time::Instant::now()).is_none()
+								&& store.load_account(
+									self.state.generation,
+									account,
+									std::time::Instant::now(),
+								)
+						}) {
+							self.secondary_voice.stop();
+						}
+					}
+				} else if let Some(action) = action {
+					if matches!(action, ui::secondary_voice::Action::Close)
+						&& self.secondary_voice.loading()
+						&& let Some(store) = &mut self.store
+					{
+						store.cancel_load();
+					}
+					self.secondary_voice.action(action, &self.state);
+				}
+				let parallel = self.secondary_voice.account().is_some();
+				self.voice.set_parallel_voice(parallel);
+				if let Some(connection) = &self.connection {
+					connection
+						.parallel_voice
+						.store(parallel, std::sync::atomic::Ordering::Release);
+				}
+				let secondary_held = ctx
+					.input(|input| input.focused && input.key_down(egui::Key::F8))
+					&& !ctx.egui_wants_keyboard_input()
+					&& self.secondary_voice.ptt_mode();
+				let block_primary = secondary_held && self.messaging.secondary_voice.exclusive;
+				if block_primary {
+					self.voice.set_route_blocked(true);
+					self.secondary_voice.set_ptt(secondary_held);
+				} else {
+					self.secondary_voice.set_ptt(secondary_held);
+					self.voice.set_route_blocked(false);
+				}
+				self.secondary_voice
+					.poll(&self.runtime, &self.messaging, ctx);
+				self.secondary_voice
+					.view(&mut self.messaging.secondary_voice, &self.state);
+			} else {
+				self.voice.set_route_blocked(false);
+			}
 			self.poll_voice(ctx);
 		} else {
+			self.secondary_voice.stop();
+			self.voice.set_parallel_voice(false);
+			self.voice.set_route_blocked(false);
 			self.voice.stop();
 		}
 		self.sync_tray(ctx);

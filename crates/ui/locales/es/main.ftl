@@ -7133,3 +7133,12 @@ server-file-manage-denied = Ya no puedes gestionar este servidor.
 server-guide-response-invalid = La respuesta relativa a la guía del servidor no era válida.
 server-guide-queue-error = No se pudo añadir a la cola la solicitud de la guía del servidor. Inténtalo de nuevo.
 server-members-ban-partial-error = Discord no pudo banear a algunos de los miembros seleccionados.
+
+voice-soundboard-title = Panel de sonidos
+voice-soundboard-refresh = Actualizar
+
+voice-secondary-call = Segunda llamada de voz
+voice-secondary-account = Añadir llamada en esta cuenta (experimental)
+voice-secondary-channel = Unirse a un canal de voz
+voice-secondary-exclusive = Micrófono exclusivo
+voice-secondary-ptt = Mantén F8 para hablar cuando Serein tiene el foco

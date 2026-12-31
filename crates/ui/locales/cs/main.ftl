@@ -7181,3 +7181,12 @@ server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+voice-soundboard-title = Zvukový panel
+voice-soundboard-refresh = Obnovit
+
+voice-secondary-call = Druhý hlasový hovor
+voice-secondary-account = Přidat hovor na tomto účtu (experimentální)
+voice-secondary-channel = Připojit se k hlasovému kanálu
+voice-secondary-exclusive = Výhradní mikrofon
+voice-secondary-ptt = Podržte F8 pro mluvení v aktivním okně Serein

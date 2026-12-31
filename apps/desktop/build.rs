@@ -4,6 +4,14 @@ fn main() {
 	}
 
 	if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+		// Two independent app states increase stack use during native startup,
+		// especially in unoptimized developer builds. Reserve address space
+		// without committing the entire stack up front.
+		if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+			println!("cargo:rustc-link-arg-bin=serein=/STACK:16777216");
+		} else {
+			println!("cargo:rustc-link-arg-bin=serein=-Wl,--stack,16777216");
+		}
 		windows_icon();
 	}
 	println!("cargo:rerun-if-changed=../../packaging/macos/Info.plist");

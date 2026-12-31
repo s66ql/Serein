@@ -7040,3 +7040,12 @@ server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+
+voice-soundboard-title = Ses panosu
+voice-soundboard-refresh = Yenile
+
+voice-secondary-call = İkinci sesli arama
+voice-secondary-account = Bu hesapta arama ekle (deneysel)
+voice-secondary-channel = Bir ses kanalına katıl
+voice-secondary-exclusive = Özel mikrofon
+voice-secondary-ptt = Serein odaktayken konuşmak için F8 tuşunu basılı tut
