@@ -4407,6 +4407,12 @@ impl Desktop {
 				channel: *channel,
 			}));
 		}
+		if let Command::Soundboard(request) = &command
+			&& (self.fixture_only || self.state.soundboard_scope() != Some(request.scope))
+		{
+			self.state.command_rejected(command);
+			return;
+		}
 		if let Command::Voice(control) = &command {
 			if self.state.demo || self.fixture_only {
 				self.state.status = "Voice calls are unavailable in the offline preview";
@@ -4773,7 +4779,8 @@ impl Desktop {
 					})
 				}
 				// The offline fixture has nothing to preload.
-				Command::Voice(_)
+				Command::Soundboard(_)
+				| Command::Voice(_)
 				| Command::CancelProfile
 				| Command::CancelSearch
 				| Command::Prefetch(_) => return,

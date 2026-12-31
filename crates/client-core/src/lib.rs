@@ -62,6 +62,7 @@ pub mod user_actions;
 pub mod verification;
 mod view_revisions;
 pub mod multi_voice;
+pub mod soundboard;
 pub mod voice;
 use model::*;
 use session_cache::Timeline;
@@ -97,6 +98,7 @@ pub const SENDING_TOO_FAST: auth::Failure =
 	auth::Failure::ProtocolAt("Sending too fast; message was not sent");
 
 pub enum Command {
+	Soundboard(soundboard::Request),
 	Polls(polls::Request),
 	PollVoters(polls::VotersRequest),
 	StickerPacks,
@@ -533,6 +535,7 @@ fn prepare_navigation(
 	Ok(permission_state)
 }
 pub enum Event {
+	Soundboard(soundboard::Event),
 	Polls(polls::Event),
 	PollVoters(polls::VotersPage),
 	StickerEntitlement {
@@ -2964,6 +2967,11 @@ impl State {
 			});
 			return;
 		}
+		if let Command::Soundboard(request) = command {
+			let scope = self.soundboard_current_scope();
+			self.voice.soundboard.apply(scope, soundboard::Event { request, result: Err(auth::Failure::Capacity) });
+			return;
+		}
 		if let Command::Voice(control) = command {
 			match control {
 				voice::Command::RingRecipient {
@@ -3979,6 +3987,11 @@ impl State {
 						self.freshness = Freshness::Unavailable;
 					}
 				}
+				Ok(())
+			}
+			Event::Soundboard(event) => {
+				let scope = self.soundboard_current_scope();
+				self.voice.soundboard.apply(scope, event);
 				Ok(())
 			}
 			Event::Voice(event) => {
@@ -5285,6 +5298,7 @@ impl Event {
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()
 					.map_or(0, |s| (s.order.capacity() + s.hidden.capacity()) * 4),
+				Self::Soundboard(event) => event.bytes(),
 				Self::Voice(event) => event.bytes(),
 				Self::Permissions(event) => event.bytes(),
 				Self::GuildEmojis { emojis, .. } => custom_emoji_bytes(emojis),

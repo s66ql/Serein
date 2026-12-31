@@ -478,6 +478,7 @@ impl Connection {
                     }
                 }));
                 let mut history:Option<AbortTask>=None;
+                let mut soundboard:Option<AbortTask>=None;
                 // Preloads never cancel the open conversation's reads or each other; each kind
                 // keeps at most one in flight, so this list stays tiny.
                 let mut prefetches:Vec<AbortTask>=Vec::new();
@@ -718,6 +719,24 @@ impl Connection {
                                 })));
                                 continue;
                             }
+							if let Command::Soundboard(request) = command {
+                                let scope = request.scope;
+                                if !*voice_availability.borrow() || !voice_request.is_some_and(|(channel,call,_)| channel==scope.channel && call==scope.call) || soundboard.as_ref().is_some_and(|task| !task.0.is_finished()) {
+                                    emit(Event::Soundboard(client_core::soundboard::Event{request,result:Err(Failure::Forbidden)}))?;
+                                    continue;
+                                }
+                                let api=api.clone();let emit=emit.clone();let wake=wake.clone();
+                                let takeover=takeover_receive.clone();
+                                soundboard=Some(AbortTask(tokio::spawn(async move {
+                                    let event=tokio::select! {
+                                        biased;
+                                        _=wait_for_takeover(takeover,(scope.channel,scope.call))=>return,
+                                        event=api.execute(Command::Soundboard(request))=>event,
+                                    };
+                                    let _=emit(event);wake.request_repaint();
+                                })));
+                                continue;
+                            }
 							if let Command::Voice(control @ client_core::voice::Command::Sync { channel }) = &command {
 								if *voice_availability.borrow() && dm_channels.lock().map_err(|_|Failure::Protocol)?.contains_key(channel) {
 									voice_send.try_send(*control).map_err(|_|Failure::Capacity)?;
@@ -821,8 +840,8 @@ impl Connection {
                                 if join_taken_over(control,*takeover_receive.borrow()) {
                                     emit(Event::Voice(E::Failed{channel,request,message:"Call attempt ended; join again to start a new attempt"}))?;continue;
                                 }
-                                if matches!(control,V::Join{..}) {drop(ringing.take());drop(recipient_ringing.take());}
-                                if let V::Leave{channel,request}=control && voice_request.is_some_and(|(id,r,_)|id==channel && r==request) {drop(ringing.take());drop(recipient_ringing.take());recipient_call.lock().map_err(|_|Failure::Protocol)?.active=None;}
+                                if matches!(control,V::Join{..}) {drop(ringing.take());drop(recipient_ringing.take());drop(soundboard.take());}
+                                if let V::Leave{channel,request}=control && voice_request.is_some_and(|(id,r,_)|id==channel && r==request) {drop(ringing.take());drop(recipient_ringing.take());drop(soundboard.take());recipient_call.lock().map_err(|_|Failure::Protocol)?.active=None;}
                                 let ring=match ring_action(control,own_id(&identity.borrow()),&mut voice_request,dm_channels.lock().map_err(|_|Failure::Protocol)?.contains_key(&channel)) {
                                     Ok(action)=>action,
                                     Err(())=>{emit(Event::Voice(E::Failed{channel,request,message:"Call action expired; no ringing request was sent"}))?;continue;}

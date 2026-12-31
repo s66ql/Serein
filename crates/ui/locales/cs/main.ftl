@@ -7181,3 +7181,6 @@ server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+voice-soundboard-title = Zvukový panel
+voice-soundboard-refresh = Obnovit

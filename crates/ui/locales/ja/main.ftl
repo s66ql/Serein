@@ -7022,3 +7022,6 @@ server-file-manage-denied = このサーバーを管理する権限がなくな�
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+voice-soundboard-title = サウンドボード
+voice-soundboard-refresh = 更新

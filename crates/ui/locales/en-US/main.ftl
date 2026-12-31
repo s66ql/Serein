@@ -7233,3 +7233,6 @@ server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
 server-members-ban-partial-error = Discord could not ban some of these members
+
+voice-soundboard-title = Soundboard
+voice-soundboard-refresh = Refresh
