@@ -61,6 +61,7 @@ pub mod typing;
 pub mod user_actions;
 pub mod verification;
 mod view_revisions;
+pub mod multi_voice;
 pub mod voice;
 use model::*;
 use session_cache::Timeline;
