@@ -137,7 +137,7 @@ mod tests {
 	fn panel_uses_only_the_current_saved_account_and_starts_muted() {
 		let ctx = egui::Context::default();
 		let mut view = View::default();
-		let mut state = crate::test_support::voice_demo_state();
+		let mut state = test_support::voice_demo_state();
 		state.demo = false;
 		let own = state.user.as_ref().unwrap().id;
 		let account = model::SavedAccount {
@@ -146,17 +146,13 @@ mod tests {
 		};
 		assert!(view.muted && view.ptt && view.exclusive);
 		let mut visible = None;
-		let _ = ctx.run(Default::default(), |ctx| {
-			egui::CentralPanel::default().show(ctx, |ui| {
-				visible = Some(view.show(ui, &state, &[]));
-			});
-		});
+		ctx.run_ui(Default::default(), |ui| {
+			visible = Some(view.show(ui, &state, &[]));
+		}).drop_without_applying_deltas();
 		assert_eq!(visible, Some(false));
-		let _ = ctx.run(Default::default(), |ctx| {
-			egui::CentralPanel::default().show(ctx, |ui| {
-				visible = Some(view.show(ui, &state, std::slice::from_ref(&account)));
-			});
-		});
+		ctx.run_ui(Default::default(), |ui| {
+			visible = Some(view.show(ui, &state, std::slice::from_ref(&account)));
+		}).drop_without_applying_deltas();
 		assert_eq!(visible, Some(true));
 	}
 }
