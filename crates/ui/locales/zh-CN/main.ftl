@@ -7050,3 +7050,12 @@ server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+voice-soundboard-title = 音效板
+voice-soundboard-refresh = 刷新
+
+voice-secondary-call = 第二个语音通话
+voice-secondary-account = 选择另一个账户
+voice-secondary-channel = 加入语音频道
+voice-secondary-exclusive = 独占麦克风
+voice-secondary-ptt = Serein 获得焦点时按住 F8 讲话

@@ -1146,6 +1146,47 @@ impl DiscordApi {
 			return Ok(std::mem::take(&mut *bytes));
 		}
 	}
+	/// Documented soundboard REST routes; normal-account interoperability is unverified.
+	async fn soundboard(&self, request: client_core::soundboard::Request) -> Result<Vec<client_core::soundboard::Sound>, Failure> {
+		use client_core::soundboard::{Action, Sound, MAX_NAME_BYTES, MAX_SOUNDS};
+		#[derive(serde::Deserialize)]
+		struct WireSound {
+			sound_id: model::Id,
+			name: String,
+			available: bool,
+			guild_id: Option<model::Id>,
+		}
+		#[derive(serde::Deserialize)]
+		struct GuildSounds { items: Vec<WireSound> }
+		match request.action {
+			Action::Load => {
+				let bytes = self.request_limited(Method::GET, "/soundboard-default-sounds", None, 128 * 1024).await?;
+				let defaults: Vec<WireSound> = decode(&bytes).map_err(|_| Failure::Protocol)?;
+				let path = format!("/guilds/{}/soundboard-sounds", request.scope.guild.0);
+				let bytes = self.request_limited(Method::GET, &path, None, 128 * 1024).await?;
+				let guild: GuildSounds = decode(&bytes).map_err(|_| Failure::Protocol)?;
+				let mut sounds = Vec::new();
+				for (wire, source) in defaults.into_iter().map(|sound| (sound, None))
+					.chain(guild.items.into_iter().map(|sound| (sound, Some(request.scope.guild)))) {
+					if sounds.len() == MAX_SOUNDS { break; }
+					if wire.available && wire.guild_id.is_none_or(|id| source == Some(id))
+						&& !wire.name.is_empty() && wire.name.len() <= MAX_NAME_BYTES
+						&& !sounds.iter().any(|s: &Sound| s.id == wire.sound_id && s.guild == source) {
+						sounds.push(Sound { id: wire.sound_id, guild: source, name: wire.name });
+					}
+				}
+				Ok(sounds)
+			}
+			Action::Play { id, guild } => {
+				if guild.is_some_and(|id| id != request.scope.guild) {
+					return Err(Failure::Forbidden);
+				}
+				let path = format!("/channels/{}/send-soundboard-sound", request.scope.channel.0);
+				self.request_limited(Method::POST, &path, Some(serde_json::json!({"sound_id": id.0.to_string()})), 4096).await?;
+				Ok(Vec::new())
+			}
+		}
+	}
 	/// Unofficial normal-user DM endpoint; no retry of ambiguous ringing writes.
 	pub async fn ring_call(
 		&self,
@@ -1462,6 +1503,10 @@ impl DiscordApi {
 	}
 	pub async fn execute(&self, command: Command) -> Event {
 		match command {
+			Command::Soundboard(request) => Event::Soundboard(client_core::soundboard::Event {
+				request,
+				result: self.soundboard(request).await,
+			}),
 			Command::ApplicationCommands {
 				channel,
 				guild,

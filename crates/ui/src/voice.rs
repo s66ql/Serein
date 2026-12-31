@@ -6291,7 +6291,6 @@ impl MessagingUi {
 						&& !self.screen.restarting
 						&& matches!(phase, Phase::Connected | Phase::Waiting)
 						&& state.can_stream(channel_id));
-				let processing = !state.demo && self.voice_available;
 				let mut camera_clicked = false;
 				let mut share_clicked = false;
 				ui.horizontal(|ui| {
@@ -6362,33 +6361,43 @@ impl MessagingUi {
 						},
 					)
 					.clicked();
-					if card_action(
-						ui,
-						width,
-						crate::icons::Icon::Soundboard,
-						processing,
-						self.voice_processing.effective().suppression != NoiseSuppression::Off,
-						if self.voice_processing.effective().suppression != NoiseSuppression::Off {
-							"voice-turn-off-noise-suppression"
-						} else {
-							"voice-turn-on-noise-suppression"
-						},
-						if processing {
-							"voice-noise-suppression-detail"
-						} else {
-							"voice-noise-suppression-unavailable"
-						},
-					)
-					.clicked()
+					let scope = state.soundboard_scope();
+					let response = card_action(
+						ui, width, crate::icons::Icon::Soundboard,
+						scope.is_some(), false, "voice-soundboard-title", "voice-soundboard-title",
+					);
+					if response.clicked()
+						&& let Some(command) = state.soundboard_action(client_core::soundboard::Action::Load)
 					{
-						let enabled =
-							self.voice_processing.effective().suppression != NoiseSuppression::Off;
-						self.voice_processing.edit().suppression = if enabled {
-							NoiseSuppression::Off
-						} else {
-							NoiseSuppression::default()
-						};
+						commands.push(command);
 					}
+					egui::Popup::menu(&response).show(|ui| {
+						let Some(scope) = state.soundboard_scope() else { return; };
+						ui.label(crate::i18n::translate("voice-soundboard-title"));
+						let pending = state.voice.soundboard.pending(scope);
+						if pending { ui.spinner(); }
+						if let Some(error) = state.voice.soundboard.error(scope) {
+							ui.label(crate::i18n::translate_if_key(error.label()));
+						}
+						if ui.add_enabled(!pending, egui::Button::new(crate::i18n::translate("voice-soundboard-refresh"))).clicked()
+							&& let Some(command) = state.soundboard_action(client_core::soundboard::Action::Load)
+						{
+							commands.push(command);
+						}
+						let mut picked = None;
+						egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+							for sound in state.voice.soundboard.sounds(scope) {
+								if ui.add_enabled(!pending, egui::Button::new(sound.name.as_str())).clicked() {
+									picked = Some(client_core::soundboard::Action::Play { id: sound.id, guild: sound.guild });
+								}
+							}
+						});
+						if let Some(action) = picked
+							&& let Some(command) = state.soundboard_action(action)
+						{
+							commands.push(command);
+						}
+					});
 				});
 				if camera_clicked && let Some(command) = state.set_call_camera(!camera) {
 					self.voice_camera_status = "";

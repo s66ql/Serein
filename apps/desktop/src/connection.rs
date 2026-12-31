@@ -252,6 +252,22 @@ impl Connection {
 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
 		ctx: egui::Context,
 	) -> Self {
+		Self::start_mode(runtime, secret, generation, expected_user, token_account, cached_presence, ctx, false)
+	}
+	pub fn start_secondary(runtime: &Handle, secret: Arc<SessionSecret>, generation: u64, account: model::Id, ctx: egui::Context) -> Self {
+		Self::start_mode(runtime, secret, generation, Some(account), Some(account), Default::default(), ctx, true)
+	}
+	#[allow(clippy::too_many_arguments)]
+	fn start_mode(
+		runtime: &Handle,
+		secret: Arc<SessionSecret>,
+		generation: u64,
+		expected_user: Option<model::Id>,
+		token_account: Option<model::Id>,
+		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
+		ctx: egui::Context,
+		voice_only: bool,
+	) -> Self {
 		let (commands, mut receive) = mpsc::channel(COMMAND_SLOTS);
 		let (uploads, mut upload_receive) = mpsc::channel::<crate::uploads::UploadRequest>(1);
 		let (send, events) = reliable_events(ctx.clone());
@@ -395,10 +411,12 @@ impl Connection {
                     run_activity_sharing(sharing_api, sharing_enabled, sharing_requests, sharing_report, sharing_finished, sharing_wake).await;
                 }));
 				let _activity_task=AbortTask(tokio::spawn({let (identity,wake,api)=(identity.clone(),wake.clone(),api.clone());async move {
+					if voice_only { std::future::pending::<()>().await; return; }
 					let Some(user)=identified(identity).await else {return;};
 					crate::game_activity::run((share_receive,custom_receive,crate::game_activity::Registered{games:registered_receive,current:running_send}),activity_send,game_report,invite_send,wake,user,api).await
 				}}));
 				let _spotify_task=AbortTask(tokio::spawn({let (identity,wake,api,presence)=(identity.clone(),wake.clone(),api.clone(),presence_receive.clone());async move {
+					if voice_only { std::future::pending::<()>().await; return; }
 					let Some(user)=identified(identity).await else {return;};
 					crate::spotify::run(api,user.id,presence,spotify_send,wake).await
 				}}));
@@ -478,6 +496,7 @@ impl Connection {
                     }
                 }));
                 let mut history:Option<AbortTask>=None;
+                let mut soundboard:Option<AbortTask>=None;
                 // Preloads never cancel the open conversation's reads or each other; each kind
                 // keeps at most one in flight, so this list stays tiny.
                 let mut prefetches:Vec<AbortTask>=Vec::new();
@@ -718,6 +737,24 @@ impl Connection {
                                 })));
                                 continue;
                             }
+							if let Command::Soundboard(request) = command {
+                                let scope = request.scope;
+                                if !*voice_availability.borrow() || !voice_request.is_some_and(|(channel,call,_)| channel==scope.channel && call==scope.call) || soundboard.as_ref().is_some_and(|task| !task.0.is_finished()) {
+                                    emit(Event::Soundboard(client_core::soundboard::Event{request,result:Err(Failure::Forbidden)}))?;
+                                    continue;
+                                }
+                                let api=api.clone();let emit=emit.clone();let wake=wake.clone();
+                                let takeover=takeover_receive.clone();
+                                soundboard=Some(AbortTask(tokio::spawn(async move {
+                                    let event=tokio::select! {
+                                        biased;
+                                        _=wait_for_takeover(takeover,(scope.channel,scope.call))=>return,
+                                        event=api.execute(Command::Soundboard(request))=>event,
+                                    };
+                                    let _=emit(event);wake.request_repaint();
+                                })));
+                                continue;
+                            }
 							if let Command::Voice(control @ client_core::voice::Command::Sync { channel }) = &command {
 								if *voice_availability.borrow() && dm_channels.lock().map_err(|_|Failure::Protocol)?.contains_key(channel) {
 									voice_send.try_send(*control).map_err(|_|Failure::Capacity)?;
@@ -821,8 +858,8 @@ impl Connection {
                                 if join_taken_over(control,*takeover_receive.borrow()) {
                                     emit(Event::Voice(E::Failed{channel,request,message:"Call attempt ended; join again to start a new attempt"}))?;continue;
                                 }
-                                if matches!(control,V::Join{..}) {drop(ringing.take());drop(recipient_ringing.take());}
-                                if let V::Leave{channel,request}=control && voice_request.is_some_and(|(id,r,_)|id==channel && r==request) {drop(ringing.take());drop(recipient_ringing.take());recipient_call.lock().map_err(|_|Failure::Protocol)?.active=None;}
+                                if matches!(control,V::Join{..}) {drop(ringing.take());drop(recipient_ringing.take());drop(soundboard.take());}
+                                if let V::Leave{channel,request}=control && voice_request.is_some_and(|(id,r,_)|id==channel && r==request) {drop(ringing.take());drop(recipient_ringing.take());drop(soundboard.take());recipient_call.lock().map_err(|_|Failure::Protocol)?.active=None;}
                                 let ring=match ring_action(control,own_id(&identity.borrow()),&mut voice_request,dm_channels.lock().map_err(|_|Failure::Protocol)?.contains_key(&channel)) {
                                     Ok(action)=>action,
                                     Err(())=>{emit(Event::Voice(E::Failed{channel,request,message:"Call action expired; no ringing request was sent"}))?;continue;}

@@ -7022,3 +7022,12 @@ server-file-manage-denied = このサーバーを管理する権限がなくな�
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+voice-soundboard-title = サウンドボード
+voice-soundboard-refresh = 更新
+
+voice-secondary-call = 2つ目の音声通話
+voice-secondary-account = 別のアカウントを選択
+voice-secondary-channel = ボイスチャンネルに参加
+voice-secondary-exclusive = マイクの排他使用
+voice-secondary-ptt = Serein にフォーカスがある間、F8 を押して話す

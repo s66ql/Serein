@@ -7098,3 +7098,12 @@ server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này
 server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
 server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
+
+voice-soundboard-title = Bảng âm thanh
+voice-soundboard-refresh = Làm mới
+
+voice-secondary-call = Cuộc gọi thoại thứ hai
+voice-secondary-account = Chọn tài khoản khác
+voice-secondary-channel = Tham gia kênh thoại
+voice-secondary-exclusive = Micrô độc quyền
+voice-secondary-ptt = Giữ F8 để nói khi Serein đang được chọn

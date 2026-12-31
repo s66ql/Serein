@@ -86,6 +86,8 @@ impl Desktop {
 			store.cancel_load();
 		}
 		self.credential_status = "";
+		self.secondary_voice.stop();
+		self.voice.set_route_blocked(false);
 		self.voice.stop();
 		self.messaging.camera_test_requested = false;
 		self.messaging.camera_test_texture = None;
@@ -229,6 +231,8 @@ impl Desktop {
 		self.audio.stop();
 		self.video.stop();
 		self.video.cancel_posters();
+		self.secondary_voice.stop();
+		self.voice.set_route_blocked(false);
 		self.voice.stop();
 		self.messaging.camera_test_requested = false;
 		self.messaging.camera_test_texture = None;
@@ -374,6 +378,10 @@ impl Desktop {
 		{
 			self.request_session_end(ctx, SessionEnd::Logout);
 			return;
+		}
+		if self.secondary_voice.account() == Some(account) {
+			if self.secondary_voice.loading() && let Some(store) = &mut self.store { store.cancel_load(); }
+			self.secondary_voice.stop();
 		}
 		self.messaging.accounts.retain(|saved| saved.id != account);
 		if let Some(store) = &self.store {

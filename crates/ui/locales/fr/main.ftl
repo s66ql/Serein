@@ -7138,3 +7138,12 @@ server-file-manage-denied = Vous ne pouvez plus gérer ce serveur.
 server-guide-response-invalid = La réponse concernant le guide du serveur n’était pas valide.
 server-guide-queue-error = Impossible de mettre en file d’attente la requête concernant le guide du serveur. Réessayez.
 server-members-ban-partial-error = Discord n’a pas pu bannir certains des membres sélectionnés.
+
+voice-soundboard-title = Table de sons
+voice-soundboard-refresh = Actualiser
+
+voice-secondary-call = Deuxième appel vocal
+voice-secondary-account = Choisir un autre compte
+voice-secondary-channel = Rejoindre un salon vocal
+voice-secondary-exclusive = Microphone exclusif
+voice-secondary-ptt = Maintenez F8 pour parler lorsque Serein est au premier plan
