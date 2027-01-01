@@ -15,3 +15,11 @@ User requested uninstall and cleanup after discontinuing the project. No further
 - Remove associated old audio-fix installation and verified shortcuts, test executable, three temporary Serein source/build worktrees, dedicated NASM/CMake extraction directories and Serein-named temporary build/log/patch artifacts.
 - Remove Serein-specific application data (local caches and login files) if safe; do not upload any private app data. Preserve unrelated apps, global Rust/Cargo caches, shared toolchains, and user-created extension files if any.
 - Record actual outcomes, free-space change and exceptions after completion. This pre-removal record is not a claim of removal.
+
+## Verified removal results
+- Completed 11:26:21 MYT on 2027-01-01; silent uninstaller exit 0.
+- Removed old audio-fix installation, both app-data directories, all three review/build worktrees, dedicated CMake/NASM extraction directories, 28 temporary project files, and target-verified shortcuts. Installed Serein directory already absent after uninstaller.
+- Two Serein-only Windows Credential Manager entries deleted successfully; zero remain. No raw credentials recorded.
+- Post-cleanup verification: zero matching installed-app registry entries, zero Serein processes and zero Serein credential entries. The inspected root locations contain only the cleanup script and its report log, which are to be removed after this GitHub report is verified.
+- Immediate pre-removal free bytes: 15,676,088,320; post-removal free bytes: 25,516,900,352; net increase: 9,840,812,032 bytes (9.84 GB / 9.16 GiB). Background activity may affect volume free-space readings.
+- No unrelated applications or shared Rust/Cargo toolchains were removed. No production deployment or live Discord test was performed. The experiment remains a draft.
