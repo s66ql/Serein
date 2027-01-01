@@ -1,0 +1,1372 @@
+diff --git a/apps/desktop/src/audio.rs b/apps/desktop/src/audio.rs
+index 074d4a1..e70267b 100644
+--- a/apps/desktop/src/audio.rs
++++ b/apps/desktop/src/audio.rs
+@@ -119,7 +119,9 @@ pub struct Audio {
+ impl Audio {
+ 	/// Set the output preference for this separate soundboard player before starting a clip.
+ 	pub fn output_device(&mut self, device: Option<String>) {
+-		if let Ok(mut selection) = self.gate.output_device.lock() { *selection = device; }
++		if let Ok(mut selection) = self.gate.output_device.lock() {
++			*selection = device;
++		}
+ 	}
+ 	/// Replace playback with a validated attachment or SoundCloud track; fetching and output
+ 	/// stay on the worker.
+diff --git a/apps/desktop/src/audio/streaming.rs b/apps/desktop/src/audio/streaming.rs
+index d498790..693c8cb 100644
+--- a/apps/desktop/src/audio/streaming.rs
++++ b/apps/desktop/src/audio/streaming.rs
+@@ -108,8 +108,14 @@ fn open_output(
+ 	generation: u64,
+ ) -> Result<cpal::Stream, &'static str> {
+ 	let host = cpal::default_host();
+-	let selected = gate.output_device.lock().ok().and_then(|selection| selection.clone());
+-	let device = selected.as_deref().and_then(|id| id.parse().ok())
++	let selected = gate
++		.output_device
++		.lock()
++		.ok()
++		.and_then(|selection| selection.clone());
++	let device = selected
++		.as_deref()
++		.and_then(|id| id.parse().ok())
+ 		.and_then(|id| host.device_by_id(&id))
+ 		.or_else(|| host.default_output_device())
+ 		.ok_or("No audio output device")?;
+diff --git a/apps/desktop/src/connection.rs b/apps/desktop/src/connection.rs
+index 132e42d..8c14049 100644
+--- a/apps/desktop/src/connection.rs
++++ b/apps/desktop/src/connection.rs
+@@ -252,10 +252,34 @@ impl Connection {
+ 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
+ 		ctx: egui::Context,
+ 	) -> Self {
+-		Self::start_mode(runtime, secret, generation, expected_user, token_account, cached_presence, ctx, false)
++		Self::start_mode(
++			runtime,
++			secret,
++			generation,
++			expected_user,
++			token_account,
++			cached_presence,
++			ctx,
++			false,
++		)
+ 	}
+-	pub fn start_secondary(runtime: &Handle, secret: Arc<SessionSecret>, generation: u64, account: model::Id, ctx: egui::Context) -> Self {
+-		Self::start_mode(runtime, secret, generation, Some(account), Some(account), Default::default(), ctx, true)
++	pub fn start_secondary(
++		runtime: &Handle,
++		secret: Arc<SessionSecret>,
++		generation: u64,
++		account: model::Id,
++		ctx: egui::Context,
++	) -> Self {
++		Self::start_mode(
++			runtime,
++			secret,
++			generation,
++			Some(account),
++			Some(account),
++			Default::default(),
++			ctx,
++			true,
++		)
+ 	}
+ 	#[allow(clippy::too_many_arguments)]
+ 	fn start_mode(
+diff --git a/apps/desktop/src/main.rs b/apps/desktop/src/main.rs
+index a30256f..141f9c7 100644
+--- a/apps/desktop/src/main.rs
++++ b/apps/desktop/src/main.rs
+@@ -54,6 +54,7 @@ mod rendering_demo;
+ #[cfg(target_os = "linux")]
+ mod round_corners;
+ mod screen;
++mod secondary_voice;
+ #[cfg(feature = "demo")]
+ mod server_settings_demo;
+ mod server_upload;
+@@ -69,7 +70,6 @@ mod tray_window;
+ mod updater;
+ mod uploads;
+ mod video;
+-mod secondary_voice;
+ mod voice;
+ mod watch;
+ use client_core::{
+@@ -6087,7 +6087,8 @@ impl Desktop {
+ 			match outcome {
+ 				credentials::Outcome::Loaded(result) => {
+ 					if self.secondary_voice.loading() {
+-						self.secondary_voice.loaded(result, self.runtime.handle(), ctx);
++						self.secondary_voice
++							.loaded(result, self.runtime.handle(), ctx);
+ 						continue;
+ 					}
+ 					let switching = self.switching.take();
+@@ -7546,9 +7547,7 @@ impl eframe::App for Desktop {
+ 			.iter()
+ 			.any(|chord| model::keybinds::is_mouse_button(&chord.key));
+ 		let cancelled = rebound
+-			|| (!mouse_hold
+-				&& ctx.input(|input| input.raw.focused)
+-				&& ctx.wants_keyboard_input());
++			|| (!mouse_hold && ctx.input(|input| input.raw.focused) && ctx.wants_keyboard_input());
+ 		if held || cancelled {
+ 			self.ptt_release = None;
+ 		} else if self.messaging.voice_ptt_active && self.ptt_release.is_none() {
+@@ -7594,20 +7593,38 @@ impl eframe::App for Desktop {
+ 				let action = self.messaging.secondary_voice.action.take();
+ 				let own = self.state.user.as_ref().map(|user| user.id);
+ 				if let Some(ui::secondary_voice::Action::Connect(account)) = action {
+-					if Some(account) != own && self.messaging.accounts.iter().any(|saved| saved.id == account && saved.has_token)
++					if Some(account) != own
++						&& self
++							.messaging
++							.accounts
++							.iter()
++							.any(|saved| saved.id == account && saved.has_token)
+ 						&& self.secondary_voice.begin(account)
+ 					{
+-						if !self.store.as_mut().is_some_and(|store| store.remaining(std::time::Instant::now()).is_none() && store.load_account(self.state.generation, account, std::time::Instant::now())) {
++						if !self.store.as_mut().is_some_and(|store| {
++							store.remaining(std::time::Instant::now()).is_none()
++								&& store.load_account(
++									self.state.generation,
++									account,
++									std::time::Instant::now(),
++								)
++						}) {
+ 							self.secondary_voice.stop();
+ 						}
+ 					}
+ 				} else if let Some(action) = action {
+-					if matches!(action, ui::secondary_voice::Action::Close) && self.secondary_voice.loading()
+-						&& let Some(store) = &mut self.store { store.cancel_load(); }
++					if matches!(action, ui::secondary_voice::Action::Close)
++						&& self.secondary_voice.loading()
++						&& let Some(store) = &mut self.store
++					{
++						store.cancel_load();
++					}
+ 					self.secondary_voice.action(action);
+ 				}
+-				let secondary_held = ctx.input(|input| input.focused && input.key_down(egui::Key::F8))
+-					&& !ctx.egui_wants_keyboard_input() && self.secondary_voice.ptt_mode();
++				let secondary_held = ctx
++					.input(|input| input.focused && input.key_down(egui::Key::F8))
++					&& !ctx.egui_wants_keyboard_input()
++					&& self.secondary_voice.ptt_mode();
+ 				let block_primary = secondary_held && self.messaging.secondary_voice.exclusive;
+ 				if block_primary {
+ 					self.voice.set_route_blocked(true);
+@@ -7616,8 +7633,10 @@ impl eframe::App for Desktop {
+ 					self.secondary_voice.set_ptt(secondary_held);
+ 					self.voice.set_route_blocked(false);
+ 				}
+-				self.secondary_voice.poll(&self.runtime, &self.messaging, ctx);
+-				self.secondary_voice.view(&mut self.messaging.secondary_voice);
++				self.secondary_voice
++					.poll(&self.runtime, &self.messaging, ctx);
++				self.secondary_voice
++					.view(&mut self.messaging.secondary_voice);
+ 			} else {
+ 				self.voice.set_route_blocked(false);
+ 			}
+diff --git a/apps/desktop/src/secondary_voice.rs b/apps/desktop/src/secondary_voice.rs
+index 57453f5..4d48b2e 100644
+--- a/apps/desktop/src/secondary_voice.rs
++++ b/apps/desktop/src/secondary_voice.rs
+@@ -1,9 +1,12 @@
+ //! A second explicitly selected saved account. Its Gateway, reducer and media
+ //! manager never share the foreground account's event or command queues.
+ use crate::{connection, voice};
+-use client_core::{Command, Event, State, auth::{AuthState, SessionSecret}};
+-use model::Id;
++use client_core::{
++	Command, Event, State,
++	auth::{AuthState, SessionSecret},
++};
+ use eframe::egui;
++use model::Id;
+ use std::sync::Arc;
+ use tokio::runtime::{Handle, Runtime};
+ use ui::secondary_voice::{Action, View};
+@@ -25,34 +28,64 @@ impl Default for Secondary {
+ 		messaging.voice_push_to_talk = true;
+ 		messaging.voice_muted = true;
+ 		messaging.voice_available = true;
+-		Self { account: None, loading: false, generation: 0, connection: None,
+-			state: State::default(), voice: voice::Voice::default(), messaging, status: "" }
++		Self {
++			account: None,
++			loading: false,
++			generation: 0,
++			connection: None,
++			state: State::default(),
++			voice: voice::Voice::default(),
++			messaging,
++			status: "",
++		}
+ 	}
+ }
+ 
+ impl Secondary {
+-	pub fn loading(&self) -> bool { self.loading }
+-	pub fn account(&self) -> Option<Id> { self.account }
++	pub fn loading(&self) -> bool {
++		self.loading
++	}
++	pub fn account(&self) -> Option<Id> {
++		self.account
++	}
+ 	pub fn begin(&mut self, account: Id) -> bool {
+-		if self.account.is_some() { return false; }
++		if self.account.is_some() {
++			return false;
++		}
+ 		self.account = Some(account);
+ 		self.loading = true;
+ 		self.status = "";
+ 		true
+ 	}
+-	pub fn loaded(&mut self, result: Result<Option<SessionSecret>, platform::CredentialError>, runtime: &Handle, ctx: &egui::Context) {
++	pub fn loaded(
++		&mut self,
++		result: Result<Option<SessionSecret>, platform::CredentialError>,
++		runtime: &Handle,
++		ctx: &egui::Context,
++	) {
+ 		self.loading = false;
+-		let Some(account) = self.account else { return; };
++		let Some(account) = self.account else {
++			return;
++		};
+ 		let Ok(Some(secret)) = result else {
+ 			self.status = "Saved login unavailable";
+ 			return;
+ 		};
+-		let Some(generation) = self.generation.checked_add(1) else { self.stop(); return; };
++		let Some(generation) = self.generation.checked_add(1) else {
++			self.stop();
++			return;
++		};
+ 		self.generation = generation;
+ 		self.state = State::default();
+ 		self.state.generation = generation;
+ 		self.state.auth = AuthState::Authenticating;
+-		self.connection = Some(connection::Connection::start_secondary(runtime, Arc::new(secret), generation, account, ctx.clone()));
++		self.connection = Some(connection::Connection::start_secondary(
++			runtime,
++			Arc::new(secret),
++			generation,
++			account,
++			ctx.clone(),
++		));
+ 	}
+ 	pub fn stop(&mut self) {
+ 		self.voice.set_route_blocked(true);
+@@ -68,18 +101,31 @@ impl Secondary {
+ 		self.messaging.voice_push_to_talk = true;
+ 	}
+ 	pub fn ptt_mode(&self) -> bool {
+-		self.state.voice.active.is_some() && self.messaging.voice_push_to_talk && !self.messaging.voice_muted && !self.messaging.voice_deafened
++		self.state.voice.active.is_some()
++			&& self.messaging.voice_push_to_talk
++			&& !self.messaging.voice_muted
++			&& !self.messaging.voice_deafened
+ 	}
+ 	pub fn set_ptt(&mut self, held: bool) {
+ 		self.messaging.voice_ptt_active = held;
+-		self.voice.set_route_blocked(self.messaging.voice_push_to_talk && !held);
++		self.voice
++			.set_route_blocked(self.messaging.voice_push_to_talk && !held);
+ 	}
+ 	fn command(&mut self, command: Command) {
+ 		if let Command::Voice(control) = &command {
+ 			match control {
+-				client_core::voice::Command::Join { channel, request, ring, .. } => {
++				client_core::voice::Command::Join {
++					channel,
++					request,
++					ring,
++					..
++				} => {
+ 					if let Err(message) = self.voice.begin(&self.state, *ring) {
+-						self.state.apply_voice(client_core::voice::Event::Failed { channel: *channel, request: *request, message });
++						self.state.apply_voice(client_core::voice::Event::Failed {
++							channel: *channel,
++							request: *request,
++							message,
++						});
+ 						return;
+ 					}
+ 				}
+@@ -91,24 +137,36 @@ impl Secondary {
+ 			if let Err(error) = connection.commands.try_send(command) {
+ 				self.state.command_rejected(error.into_inner());
+ 			}
+-		} else { self.state.command_rejected(command); }
++		} else {
++			self.state.command_rejected(command);
++		}
+ 	}
+ 	pub fn action(&mut self, action: Action) {
+ 		let command = match action {
+-			Action::Close => { self.stop(); None }
++			Action::Close => {
++				self.stop();
++				None
++			}
+ 			Action::Connect(_) => None,
+ 			Action::Join(channel) if self.state.voice.active.is_none() => {
+-				self.state.start_call_with_mute(channel, false, self.messaging.voice_muted, self.messaging.voice_deafened)
++				self.state.start_call_with_mute(
++					channel,
++					false,
++					self.messaging.voice_muted,
++					self.messaging.voice_deafened,
++				)
+ 			}
+ 			Action::Join(_) => None,
+ 			Action::Leave => self.state.leave_call(),
+ 			Action::Mute => {
+ 				self.messaging.voice_muted = !self.messaging.voice_muted;
+-				self.state.set_call_mute(self.messaging.voice_muted, self.messaging.voice_deafened)
++				self.state
++					.set_call_mute(self.messaging.voice_muted, self.messaging.voice_deafened)
+ 			}
+ 			Action::Deafen => {
+ 				self.messaging.voice_deafened = !self.messaging.voice_deafened;
+-				self.state.set_call_mute(self.messaging.voice_muted, self.messaging.voice_deafened)
++				self.state
++					.set_call_mute(self.messaging.voice_muted, self.messaging.voice_deafened)
+ 			}
+ 			Action::Volume(volume) => {
+ 				self.messaging.voice_gain.output_percent = volume.min(200);
+@@ -120,27 +178,48 @@ impl Secondary {
+ 			}
+ 			Action::Soundboard(action) => self.state.soundboard_action(action),
+ 		};
+-		if let Some(command) = command { self.command(command); }
++		if let Some(command) = command {
++			self.command(command);
++		}
+ 	}
+ 	pub fn poll(&mut self, runtime: &Runtime, primary: &ui::MessagingUi, ctx: &egui::Context) {
+ 		let mut events = Vec::new();
+ 		let terminal = if let Some(connection) = &mut self.connection {
+ 			for _ in 0..client_core::EVENT_SLOTS {
+-				match connection.events.try_recv() { Ok(event) => events.push(event), Err(_) => break }
++				match connection.events.try_recv() {
++					Ok(event) => events.push(event),
++					Err(_) => break,
++				}
++			}
++			for _ in 0..8 {
++				if connection.typing.try_recv().is_err() {
++					break;
++				}
+ 			}
+-			for _ in 0..8 { if connection.typing.try_recv().is_err() { break; } }
+-			if let Some(failure) = connection::take_confirmation_failure(&mut connection.confirmation_failure, &connection.events) {
++			if let Some(failure) = connection::take_confirmation_failure(
++				&mut connection.confirmation_failure,
++				&connection.events,
++			) {
+ 				events.push(failure);
+ 			}
+ 			*connection.terminal.borrow()
+-		} else { None };
++		} else {
++			None
++		};
+ 		for mut event in events {
+-			if event.generation != self.state.generation { continue; }
+-			let ready = event.event.ready_navigation().is_some() || matches!(event.event, Event::Resumed);
++			if event.generation != self.state.generation {
++				continue;
++			}
++			let ready =
++				event.event.ready_navigation().is_some() || matches!(event.event, Event::Resumed);
+ 			let failure = self.voice.observe(&self.state, &mut event.event);
+ 			self.state.apply(event);
+-			if ready && let Some(connection) = &self.connection { connection.gateway_recovered(); }
+-			if let Some(error) = failure && let Some(command) = self.voice.fail_or_rejoin(&mut self.state, error) {
++			if ready && let Some(connection) = &self.connection {
++				connection.gateway_recovered();
++			}
++			if let Some(error) = failure
++				&& let Some(command) = self.voice.fail_or_rejoin(&mut self.state, error)
++			{
+ 				self.command(command);
+ 			}
+ 		}
+@@ -151,15 +230,30 @@ impl Secondary {
+ 			self.status = failure.label();
+ 			return;
+ 		}
+-		if self.state.auth != AuthState::Authenticated { return; }
++		if self.state.auth != AuthState::Authenticated {
++			return;
++		}
+ 		self.messaging.voice_input.clone_from(&primary.voice_input);
+-		self.messaging.voice_output.clone_from(&primary.voice_output);
++		self.messaging
++			.voice_output
++			.clone_from(&primary.voice_output);
+ 		self.messaging.voice_gain.input_percent = primary.voice_gain.input_percent;
+ 		self.messaging.voice_processing = primary.voice_processing.clone();
+ 		self.messaging.voice_microphone_quality = primary.voice_microphone_quality;
+-		if let Some(command) = self.voice.poll(runtime, &mut self.state, &mut self.messaging, ctx) { self.command(command); }
+-		if std::mem::take(&mut self.voice.gateway_check) && let Some(connection) = &self.connection { connection.reconnect(); }
+-		if self.state.voice.active.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(100)); }
++		if let Some(command) = self
++			.voice
++			.poll(runtime, &mut self.state, &mut self.messaging, ctx)
++		{
++			self.command(command);
++		}
++		if std::mem::take(&mut self.voice.gateway_check)
++			&& let Some(connection) = &self.connection
++		{
++			connection.reconnect();
++		}
++		if self.state.voice.active.is_some() {
++			ctx.request_repaint_after(std::time::Duration::from_millis(100));
++		}
+ 	}
+ 	pub fn view(&self, view: &mut View) {
+ 		view.account = self.account;
+@@ -171,32 +265,63 @@ impl Secondary {
+ 		view.ptt = self.messaging.voice_push_to_talk;
+ 		view.held = self.messaging.voice_ptt_active;
+ 		view.volume = self.messaging.voice_gain.output_percent;
+-		view.name = self.state.user.as_ref().map(|user| user.name.clone()).unwrap_or_default();
++		view.name = self
++			.state
++			.user
++			.as_ref()
++			.map(|user| user.name.clone())
++			.unwrap_or_default();
+ 		view.call = self.state.voice.active.as_ref().map(|call| {
+-			let channel = self.state.channel(call.channel).map(|channel| channel.name.clone()).unwrap_or_default();
+-			let guild = call.guild.and_then(|guild| self.state.guild(guild)).map(|guild| guild.name.clone());
++			let channel = self
++				.state
++				.channel(call.channel)
++				.map(|channel| channel.name.clone())
++				.unwrap_or_default();
++			let guild = call
++				.guild
++				.and_then(|guild| self.state.guild(guild))
++				.map(|guild| guild.name.clone());
+ 			let name = guild.map_or(channel.clone(), |guild| format!("{channel} / {guild}"));
+ 			(name, call.phase)
+ 		});
+ 		view.channels.clear();
+ 		if view.ready && view.call.is_none() {
+ 			let query = view.query.to_lowercase();
+-			for channel in self.state.channels.iter().filter(|channel| channel.guild.is_some() && channel.is_guild_voice()) {
+-				if !self.state.can_call(channel.id) { continue; }
+-				let guild = channel.guild.and_then(|guild| self.state.guild(guild)).map(|guild| guild.name.as_str()).unwrap_or("");
++			for channel in self
++				.state
++				.channels
++				.iter()
++				.filter(|channel| channel.guild.is_some() && channel.is_guild_voice())
++			{
++				if !self.state.can_call(channel.id) {
++					continue;
++				}
++				let guild = channel
++					.guild
++					.and_then(|guild| self.state.guild(guild))
++					.map(|guild| guild.name.as_str())
++					.unwrap_or("");
+ 				let name = format!("{} / {}", channel.name, guild);
+ 				if name.to_lowercase().contains(&query) {
+ 					view.channels.push((channel.id, name));
+-					if view.channels.len() == 128 { break; }
++					if view.channels.len() == 128 {
++						break;
++					}
+ 				}
+ 			}
+ 		}
+ 		view.soundboard.clear();
+ 		view.soundboard_allowed = self.state.soundboard_scope().is_some();
+ 		if let Some(scope) = self.state.soundboard_scope() {
+-			view.soundboard.extend_from_slice(self.state.voice.soundboard.sounds(scope));
++			view.soundboard
++				.extend_from_slice(self.state.voice.soundboard.sounds(scope));
+ 			view.soundboard_pending = self.state.voice.soundboard.pending(scope);
+-			view.soundboard_error = self.state.voice.soundboard.error(scope).map(|error| error.label());
++			view.soundboard_error = self
++				.state
++				.voice
++				.soundboard
++				.error(scope)
++				.map(|error| error.label());
+ 		} else {
+ 			view.soundboard_pending = false;
+ 			view.soundboard_error = None;
+diff --git a/apps/desktop/src/sign_in.rs b/apps/desktop/src/sign_in.rs
+index 4ed6e08..5d3d6bb 100644
+--- a/apps/desktop/src/sign_in.rs
++++ b/apps/desktop/src/sign_in.rs
+@@ -380,7 +380,11 @@ impl Desktop {
+ 			return;
+ 		}
+ 		if self.secondary_voice.account() == Some(account) {
+-			if self.secondary_voice.loading() && let Some(store) = &mut self.store { store.cancel_load(); }
++			if self.secondary_voice.loading()
++				&& let Some(store) = &mut self.store
++			{
++				store.cancel_load();
++			}
+ 			self.secondary_voice.stop();
+ 		}
+ 		self.messaging.accounts.retain(|saved| saved.id != account);
+diff --git a/apps/desktop/src/voice.rs b/apps/desktop/src/voice.rs
+index e9cd62f..2ec86bf 100644
+--- a/apps/desktop/src/voice.rs
++++ b/apps/desktop/src/voice.rs
+@@ -488,13 +488,27 @@ struct Rejoin {
+ }
+ 
+ #[derive(Clone, Copy)]
+-struct SoundEffect { generation: u64, channel: Id, request: u64, sound: Id, volume: f32 }
++struct SoundEffect {
++	generation: u64,
++	channel: Id,
++	request: u64,
++	sound: Id,
++	volume: f32,
++}
+ 
+ impl SoundEffect {
+ 	fn allowed(self, state: &State) -> bool {
+-		!state.demo && state.auth == client_core::auth::AuthState::Authenticated && state.gateway_connected && state.generation == self.generation && state.voice.active.as_ref().is_some_and(|call|
+-			call.channel == self.channel && call.request == self.request
+-			&& call.phase == Phase::Connected && !call.deafened && !call.server_deafened)
++		!state.demo
++			&& state.auth == client_core::auth::AuthState::Authenticated
++			&& state.gateway_connected
++			&& state.generation == self.generation
++			&& state.voice.active.as_ref().is_some_and(|call| {
++				call.channel == self.channel
++					&& call.request == self.request
++					&& call.phase == Phase::Connected
++					&& !call.deafened
++					&& !call.server_deafened
++			})
+ 	}
+ }
+ 
+@@ -718,9 +732,23 @@ impl Voice {
+ 		let Event::Voice(event) = event else {
+ 			return None;
+ 		};
+-		if let voice::Event::SoundboardPlayed { channel, request, sound, volume } = event {
+-			let effect = SoundEffect { generation: state.generation, channel: *channel, request: *request, sound: *sound, volume: *volume };
+-			if effect.allowed(state) { self.soundboard_pending = Some(effect); }
++		if let voice::Event::SoundboardPlayed {
++			channel,
++			request,
++			sound,
++			volume,
++		} = event
++		{
++			let effect = SoundEffect {
++				generation: state.generation,
++				channel: *channel,
++				request: *request,
++				sound: *sound,
++				volume: *volume,
++			};
++			if effect.allowed(state) {
++				self.soundboard_pending = Some(effect);
++			}
+ 			return None;
+ 		}
+ 		// A rejoin waits for the departure it asked for: Discord ignores a join for a channel it
+@@ -1282,23 +1310,64 @@ impl Voice {
+ 			),
+ 		}
+ 	}
+-	fn poll_soundboard(&mut self, runtime: &Runtime, state: &State, ui: &ui::MessagingUi, ctx: &egui::Context) {
+-		if self.soundboard_playing.is_some_and(|effect| !effect.allowed(state)) {
++	fn poll_soundboard(
++		&mut self,
++		runtime: &Runtime,
++		state: &State,
++		ui: &ui::MessagingUi,
++		ctx: &egui::Context,
++	) {
++		if self
++			.soundboard_playing
++			.is_some_and(|effect| !effect.allowed(state))
++		{
+ 			self.soundboard_player.stop();
+ 			self.soundboard_playing = None;
+ 		}
+-		if let Some(effect) = self.soundboard_pending.take().filter(|effect| effect.allowed(state)) {
++		if let Some(effect) = self
++			.soundboard_pending
++			.take()
++			.filter(|effect| effect.allowed(state))
++		{
+ 			self.soundboard_player.stop();
+-			self.soundboard_player.output_device(ui.voice_output.clone());
+-			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+-			let attachment = model::Attachment { id: effect.sound, filename: "soundboard.ogg".into(), description: None, content_type: None, size: 0, media: Default::default(), spoiler: false, duration_ms: None, waveform: Vec::new() };
+-			if self.soundboard_player.start(attachment, ui::AudioOrigin::Sound, runtime.handle(), ctx, false).is_ok() {
++			self.soundboard_player
++				.output_device(ui.voice_output.clone());
++			self.soundboard_player
++				.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
++			let attachment = model::Attachment {
++				id: effect.sound,
++				filename: "soundboard.ogg".into(),
++				description: None,
++				content_type: None,
++				size: 0,
++				media: Default::default(),
++				spoiler: false,
++				duration_ms: None,
++				waveform: Vec::new(),
++			};
++			if self
++				.soundboard_player
++				.start(
++					attachment,
++					ui::AudioOrigin::Sound,
++					runtime.handle(),
++					ctx,
++					false,
++				)
++				.is_ok()
++			{
+ 				self.soundboard_playing = Some(effect);
+ 			}
+ 		}
+ 		if let Some(effect) = self.soundboard_playing {
+-			self.soundboard_player.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
+-			if matches!(self.soundboard_player.poll().state, crate::audio::State::Ended | crate::audio::State::Failed(_) | crate::audio::State::Idle) {
++			self.soundboard_player
++				.volume(effect.volume * f32::from(ui.voice_gain.output_percent) / 100.0);
++			if matches!(
++				self.soundboard_player.poll().state,
++				crate::audio::State::Ended
++					| crate::audio::State::Failed(_)
++					| crate::audio::State::Idle
++			) {
+ 				self.soundboard_playing = None;
+ 			}
+ 		}
+@@ -1511,7 +1580,8 @@ impl Voice {
+ 		if let Some(live) = &mut self.live {
+ 			let call = state.voice.active.as_ref().expect("matching active call");
+ 			let deafened = call.deafened || call.server_deafened;
+-			let muted = microphone_muted(state, call, ui) || !self.route.allows(self.route.revision());
++			let muted =
++				microphone_muted(state, call, ui) || !self.route.allows(self.route.revision());
+ 			live.audio.set_controls(muted, deafened);
+ 			live.audio.set_processing(ui.voice_processing.effective());
+ 			live.audio.set_input_enabled(state.can_speak(call.channel));
+@@ -2337,7 +2407,8 @@ impl Voice {
+ 			pending.channel,
+ 			ui.voice_push_to_talk,
+ 			ui.voice_ptt_active,
+-		) || ui.voice_ptm_active || !self.route.allows(self.route.revision());
++		) || ui.voice_ptm_active
++			|| !self.route.allows(self.route.revision());
+ 		let input_enabled = state.can_speak(pending.channel);
+ 		let stage = pending.guild.is_some()
+ 			&& pending.peer.is_none()
+diff --git a/crates/client-core/src/lib.rs b/crates/client-core/src/lib.rs
+index 1dd997b..7266bfd 100644
+--- a/crates/client-core/src/lib.rs
++++ b/crates/client-core/src/lib.rs
+@@ -57,12 +57,12 @@ mod threads;
+ mod trail;
+ #[doc(hidden)]
+ pub use trail::Trail;
++pub mod multi_voice;
++pub mod soundboard;
+ pub mod typing;
+ pub mod user_actions;
+ pub mod verification;
+ mod view_revisions;
+-pub mod multi_voice;
+-pub mod soundboard;
+ pub mod voice;
+ use model::*;
+ use session_cache::Timeline;
+@@ -2969,7 +2969,13 @@ impl State {
+ 		}
+ 		if let Command::Soundboard(request) = command {
+ 			let scope = self.soundboard_current_scope();
+-			self.voice.soundboard.apply(scope, soundboard::Event { request, result: Err(auth::Failure::Capacity) });
++			self.voice.soundboard.apply(
++				scope,
++				soundboard::Event {
++					request,
++					result: Err(auth::Failure::Capacity),
++				},
++			);
+ 			return;
+ 		}
+ 		if let Command::Voice(control) = command {
+diff --git a/crates/client-core/src/voice.rs b/crates/client-core/src/voice.rs
+index b6c498b..f3e9d47 100644
+--- a/crates/client-core/src/voice.rs
++++ b/crates/client-core/src/voice.rs
+@@ -443,7 +443,12 @@ impl StageCommand {
+ }
+ pub enum Event {
+ 	/// One soundboard effect scoped to the locally confirmed call attempt.
+-	SoundboardPlayed { channel: Id, request: u64, sound: Id, volume: f32 },
++	SoundboardPlayed {
++		channel: Id,
++		request: u64,
++		sound: Id,
++		volume: f32,
++	},
+ 	/// Gateway accepted the current local transport candidate, scoped to its attempt.
+ 	SessionConfirmed {
+ 		channel: Id,
+@@ -784,24 +789,46 @@ impl ClientState {
+ 	}
+ 	pub fn soundboard_current_scope(&self) -> Option<crate::soundboard::Scope> {
+ 		let call = self.voice.active.as_ref()?;
+-		Some(crate::soundboard::Scope { channel: call.channel, guild: call.guild?, call: call.request })
++		Some(crate::soundboard::Scope {
++			channel: call.channel,
++			guild: call.guild?,
++			call: call.request,
++		})
+ 	}
+ 	/// Only the established guild call may issue soundboard actions.
+ 	pub fn soundboard_scope(&self) -> Option<crate::soundboard::Scope> {
+ 		let call = self.voice.active.as_ref()?;
+ 		let guild = call.guild?;
+-		if self.demo || !self.gateway_connected || self.auth != AuthState::Authenticated
+-			|| call.phase != Phase::Connected || call.server_muted || call.server_deafened
+-			|| call.deafened || call.stage_listen_only()
+-			|| self.permission(call.channel, model::permissions::SPEAK | model::permissions::USE_SOUNDBOARD) != Some(true)
++		if self.demo
++			|| !self.gateway_connected
++			|| self.auth != AuthState::Authenticated
++			|| call.phase != Phase::Connected
++			|| call.server_muted
++			|| call.server_deafened
++			|| call.deafened
++			|| call.stage_listen_only()
++			|| self.permission(
++				call.channel,
++				model::permissions::SPEAK | model::permissions::USE_SOUNDBOARD,
++			) != Some(true)
+ 		{
+ 			return None;
+ 		}
+-		Some(crate::soundboard::Scope { channel: call.channel, guild, call: call.request })
++		Some(crate::soundboard::Scope {
++			channel: call.channel,
++			guild,
++			call: call.request,
++		})
+ 	}
+-	pub fn soundboard_action(&mut self, action: crate::soundboard::Action) -> Option<crate::Command> {
++	pub fn soundboard_action(
++		&mut self,
++		action: crate::soundboard::Action,
++	) -> Option<crate::Command> {
+ 		let scope = self.soundboard_scope()?;
+-		self.voice.soundboard.start(scope, action).map(crate::Command::Soundboard)
++		self.voice
++			.soundboard
++			.start(scope, action)
++			.map(crate::Command::Soundboard)
+ 	}
+ 	pub fn can_camera(&self, channel: Id) -> bool {
+ 		self.gateway_connected && self.has_camera_access(channel)
+@@ -1073,7 +1100,7 @@ impl ClientState {
+ 	}
+ 	pub fn apply_voice(&mut self, event: Event) {
+ 		match event {
+-			Event::SoundboardPlayed { .. } => {},
++			Event::SoundboardPlayed { .. } => {}
+ 			Event::RingFailed {
+ 				channel,
+ 				request,
+diff --git a/crates/discord-api/src/lib.rs b/crates/discord-api/src/lib.rs
+index f64db4c..d90af32 100644
+--- a/crates/discord-api/src/lib.rs
++++ b/crates/discord-api/src/lib.rs
+@@ -1147,8 +1147,11 @@ impl DiscordApi {
+ 		}
+ 	}
+ 	/// Documented soundboard REST routes; normal-account interoperability is unverified.
+-	async fn soundboard(&self, request: client_core::soundboard::Request) -> Result<Vec<client_core::soundboard::Sound>, Failure> {
+-		use client_core::soundboard::{Action, Sound, MAX_NAME_BYTES, MAX_SOUNDS};
++	async fn soundboard(
++		&self,
++		request: client_core::soundboard::Request,
++	) -> Result<Vec<client_core::soundboard::Sound>, Failure> {
++		use client_core::soundboard::{Action, MAX_NAME_BYTES, MAX_SOUNDS, Sound};
+ 		#[derive(serde::Deserialize)]
+ 		struct WireSound {
+ 			sound_id: model::Id,
+@@ -1157,22 +1160,43 @@ impl DiscordApi {
+ 			guild_id: Option<model::Id>,
+ 		}
+ 		#[derive(serde::Deserialize)]
+-		struct GuildSounds { items: Vec<WireSound> }
++		struct GuildSounds {
++			items: Vec<WireSound>,
++		}
+ 		match request.action {
+ 			Action::Load => {
+-				let bytes = self.request_limited(Method::GET, "/soundboard-default-sounds", None, 128 * 1024).await?;
++				let bytes = self
++					.request_limited(Method::GET, "/soundboard-default-sounds", None, 128 * 1024)
++					.await?;
+ 				let defaults: Vec<WireSound> = decode(&bytes).map_err(|_| Failure::Protocol)?;
+ 				let path = format!("/guilds/{}/soundboard-sounds", request.scope.guild.0);
+-				let bytes = self.request_limited(Method::GET, &path, None, 128 * 1024).await?;
++				let bytes = self
++					.request_limited(Method::GET, &path, None, 128 * 1024)
++					.await?;
+ 				let guild: GuildSounds = decode(&bytes).map_err(|_| Failure::Protocol)?;
+ 				let mut sounds = Vec::new();
+-				for (wire, source) in defaults.into_iter().map(|sound| (sound, None))
+-					.chain(guild.items.into_iter().map(|sound| (sound, Some(request.scope.guild)))) {
+-					if sounds.len() == MAX_SOUNDS { break; }
+-					if wire.available && wire.guild_id.is_none_or(|id| source == Some(id))
+-						&& !wire.name.is_empty() && wire.name.len() <= MAX_NAME_BYTES
+-						&& !sounds.iter().any(|s: &Sound| s.id == wire.sound_id && s.guild == source) {
+-						sounds.push(Sound { id: wire.sound_id, guild: source, name: wire.name });
++				for (wire, source) in defaults.into_iter().map(|sound| (sound, None)).chain(
++					guild
++						.items
++						.into_iter()
++						.map(|sound| (sound, Some(request.scope.guild))),
++				) {
++					if sounds.len() == MAX_SOUNDS {
++						break;
++					}
++					if wire.available
++						&& wire.guild_id.is_none_or(|id| source == Some(id))
++						&& !wire.name.is_empty()
++						&& wire.name.len() <= MAX_NAME_BYTES
++						&& !sounds
++							.iter()
++							.any(|s: &Sound| s.id == wire.sound_id && s.guild == source)
++					{
++						sounds.push(Sound {
++							id: wire.sound_id,
++							guild: source,
++							name: wire.name,
++						});
+ 					}
+ 				}
+ 				Ok(sounds)
+@@ -1181,8 +1205,17 @@ impl DiscordApi {
+ 				if guild.is_some_and(|id| id != request.scope.guild) {
+ 					return Err(Failure::Forbidden);
+ 				}
+-				let path = format!("/channels/{}/send-soundboard-sound", request.scope.channel.0);
+-				self.request_limited(Method::POST, &path, Some(serde_json::json!({"sound_id": id.0.to_string()})), 4096).await?;
++				let path = format!(
++					"/channels/{}/send-soundboard-sound",
++					request.scope.channel.0
++				);
++				self.request_limited(
++					Method::POST,
++					&path,
++					Some(serde_json::json!({"sound_id": id.0.to_string()})),
++					4096,
++				)
++				.await?;
+ 				Ok(Vec::new())
+ 			}
+ 		}
+diff --git a/crates/discord-gateway/src/voice.rs b/crates/discord-gateway/src/voice.rs
+index fc48784..eecca39 100644
+--- a/crates/discord-gateway/src/voice.rs
++++ b/crates/discord-gateway/src/voice.rs
+@@ -1289,13 +1289,20 @@ impl Calls {
+ 					&& let Some((channel, request)) = self.active
+ 					&& self.session_confirmed
+ 					&& self.active_guild.is_some()
+-					&& effect.guild_id.is_none_or(|guild| self.active_guild == Some(guild))
++					&& effect
++						.guild_id
++						.is_none_or(|guild| self.active_guild == Some(guild))
+ 					&& channel == effect.channel_id
+ 					&& let Some(sound) = effect.sound_id
+ 				{
+ 					let volume = effect.sound_volume.unwrap_or(1.0);
+ 					if volume.is_finite() && (0.0..=1.0).contains(&volume) {
+-						emit(Event::Voice(voice::Event::SoundboardPlayed { channel, request, sound, volume }))?;
++						emit(Event::Voice(voice::Event::SoundboardPlayed {
++							channel,
++							request,
++							sound,
++							volume,
++						}))?;
+ 					}
+ 				}
+ 			}
+@@ -1559,23 +1566,51 @@ mod tests {
+ 
+ 	#[test]
+ 	fn soundboard_effect_is_limited_to_confirmed_call_and_valid_volume() {
+-		let mut calls = Calls { active: Some((Id(2), 7)), active_guild: Some(Id(3)), ..Default::default() };
++		let mut calls = Calls {
++			active: Some((Id(2), 7)),
++			active_guild: Some(Id(3)),
++			..Default::default()
++		};
+ 		let events = Mutex::new(Vec::new());
+-		let emit = |event| { events.lock().unwrap().push(event); Ok(()) };
++		let emit = |event| {
++			events.lock().unwrap().push(event);
++			Ok(())
++		};
+ 		let dispatch = |calls: &mut Calls, body: serde_json::Value| {
+-			calls.dispatch("VOICE_CHANNEL_EFFECT_SEND", &serde_json::to_vec(&body).unwrap(), Some(Id(1)), &emit).unwrap();
++			calls
++				.dispatch(
++					"VOICE_CHANNEL_EFFECT_SEND",
++					&serde_json::to_vec(&body).unwrap(),
++					Some(Id(1)),
++					&emit,
++				)
++				.unwrap();
+ 		};
+ 		let valid = json!({"channel_id":"2","guild_id":"3","sound_id":"4","sound_volume":0.5});
+ 		dispatch(&mut calls, valid.clone());
+ 		calls.session_confirmed = true;
+-		dispatch(&mut calls, json!({"channel_id":"9","sound_id":"4","sound_volume":0.5}));
+-		dispatch(&mut calls, json!({"channel_id":"2","guild_id":"9","sound_id":"4"}));
+-		dispatch(&mut calls, json!({"channel_id":"2","sound_id":"4","sound_volume":2.0}));
+-		dispatch(&mut calls, json!({"channel_id":"2","emoji":{"name":"test"}}));
++		dispatch(
++			&mut calls,
++			json!({"channel_id":"9","sound_id":"4","sound_volume":0.5}),
++		);
++		dispatch(
++			&mut calls,
++			json!({"channel_id":"2","guild_id":"9","sound_id":"4"}),
++		);
++		dispatch(
++			&mut calls,
++			json!({"channel_id":"2","sound_id":"4","sound_volume":2.0}),
++		);
++		dispatch(
++			&mut calls,
++			json!({"channel_id":"2","emoji":{"name":"test"}}),
++		);
+ 		dispatch(&mut calls, valid);
+ 		let events = events.into_inner().unwrap();
+ 		assert_eq!(events.len(), 1);
+-		assert!(matches!(&events[0], Event::Voice(voice::Event::SoundboardPlayed { channel: Id(2), request: 7, sound: Id(4), volume }) if *volume == 0.5));
++		assert!(
++			matches!(&events[0], Event::Voice(voice::Event::SoundboardPlayed { channel: Id(2), request: 7, sound: Id(4), volume }) if *volume == 0.5)
++		);
+ 	}
+ 
+ 	#[test]
+diff --git a/crates/discord-voice/src/lib.rs b/crates/discord-voice/src/lib.rs
+index e54458b..178cfb3 100644
+--- a/crates/discord-voice/src/lib.rs
++++ b/crates/discord-voice/src/lib.rs
+@@ -7,8 +7,8 @@ mod crypto;
+ mod diagnostics;
+ mod jitter;
+ mod limiter;
+-mod microphone;
+ mod mic_route;
++mod microphone;
+ pub use mic_route::MicRoute;
+ mod mixer;
+ mod presentation;
+@@ -34,7 +34,10 @@ mod video_receive;
+ mod video_sps;
+ pub use crypto::Identity;
+ pub use teardown::wait_for_media_threads;
+-pub use transport::{DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity, run_with_identity_guard, watch_stream};
++pub use transport::{
++	DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity, run_with_identity_guard,
++	watch_stream,
++};
+ pub use video_receive::{RemoteFrame, VideoSink};
+ pub mod camera_video;
+ 
+diff --git a/crates/discord-voice/src/mic_route.rs b/crates/discord-voice/src/mic_route.rs
+index af71c5f..b845866 100644
+--- a/crates/discord-voice/src/mic_route.rs
++++ b/crates/discord-voice/src/mic_route.rs
+@@ -6,12 +6,22 @@ pub struct MicRoute(AtomicU64);
+ 
+ impl MicRoute {
+ 	pub fn set_blocked(&self, blocked: bool) {
+-		let _ = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+-			if (current & 1 != 0) == blocked { None } else { current.checked_add(1) }
+-		});
++		let _ = self
++			.0
++			.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
++				if (current & 1 != 0) == blocked {
++					None
++				} else {
++					current.checked_add(1)
++				}
++			});
++	}
++	pub fn revision(&self) -> u64 {
++		self.0.load(Ordering::Acquire)
++	}
++	pub fn allows(&self, revision: u64) -> bool {
++		revision & 1 == 0 && self.revision() == revision
+ 	}
+-	pub fn revision(&self) -> u64 { self.0.load(Ordering::Acquire) }
+-	pub fn allows(&self, revision: u64) -> bool { revision & 1 == 0 && self.revision() == revision }
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/discord-voice/src/transport.rs b/crates/discord-voice/src/transport.rs
+index 8572085..99b4df9 100644
+--- a/crates/discord-voice/src/transport.rs
++++ b/crates/discord-voice/src/transport.rs
+@@ -442,7 +442,19 @@ pub async fn run_with_identity(
+ 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
+ 	identity: Arc<Identity>,
+ ) -> Result<(), &'static str> {
+-	run_with_identity_guard(credentials, capture, playback, controls, camera, remote_video, stream_audio, emit, identity, None).await
++	run_with_identity_guard(
++		credentials,
++		capture,
++		playback,
++		controls,
++		camera,
++		remote_video,
++		stream_audio,
++		emit,
++		identity,
++		None,
++	)
++	.await
+ }
+ 
+ /// Optional account-local microphone fence, checked at capture and packet send.
+diff --git a/crates/ui/src/lib.rs b/crates/ui/src/lib.rs
+index 8df101f..49028ca 100644
+--- a/crates/ui/src/lib.rs
++++ b/crates/ui/src/lib.rs
+@@ -3265,7 +3265,9 @@ impl MessagingUi {
+ 					self.voice_card_section(ui, state, commands);
+ 					divider(ui);
+ 				}
+-				if self.secondary_voice.show(ui, state, &self.accounts) { divider(ui); }
++				if self.secondary_voice.show(ui, state, &self.accounts) {
++					divider(ui);
++				}
+ 				// Reserved before the avatar so the identity hover fill stays behind it.
+ 				let highlight = ui.painter().add(egui::Shape::Noop);
+ 				let mut identity_hover = None;
+diff --git a/crates/ui/src/secondary_voice.rs b/crates/ui/src/secondary_voice.rs
+index fa481ad..80a36f1 100644
+--- a/crates/ui/src/secondary_voice.rs
++++ b/crates/ui/src/secondary_voice.rs
+@@ -40,22 +40,49 @@ pub struct View {
+ impl Default for View {
+ 	fn default() -> Self {
+ 		Self {
+-			action: None, account: None, name: String::new(), ready: false, pending: false,
+-			status: "", call: None, channels: Vec::new(), query: String::new(),
+-			muted: true, deafened: false, ptt: true, held: false, exclusive: true, volume: 100,
+-			soundboard_allowed: false, soundboard_pending: false, soundboard_error: None,
++			action: None,
++			account: None,
++			name: String::new(),
++			ready: false,
++			pending: false,
++			status: "",
++			call: None,
++			channels: Vec::new(),
++			query: String::new(),
++			muted: true,
++			deafened: false,
++			ptt: true,
++			held: false,
++			exclusive: true,
++			volume: 100,
++			soundboard_allowed: false,
++			soundboard_pending: false,
++			soundboard_error: None,
+ 			soundboard: Vec::new(),
+ 		}
+ 	}
+ }
+ 
+-fn label(key: &str) -> String { crate::i18n::translate(key) }
++fn label(key: &str) -> String {
++	crate::i18n::translate(key)
++}
+ 
+ impl View {
+-	pub(crate) fn show(&mut self, ui: &mut egui::Ui, state: &State, accounts: &[model::SavedAccount]) -> bool {
+-		if state.demo { return false; }
++	pub(crate) fn show(
++		&mut self,
++		ui: &mut egui::Ui,
++		state: &State,
++		accounts: &[model::SavedAccount],
++	) -> bool {
++		if state.demo {
++			return false;
++		}
+ 		let own = state.user.as_ref().map(|user| user.id);
+-		if self.account.is_none() && !accounts.iter().any(|account| Some(account.id) != own && account.has_token) {
++		if self.account.is_none()
++			&& !accounts
++				.iter()
++				.any(|account| Some(account.id) != own && account.has_token)
++		{
+ 			return false;
+ 		}
+ 		let colors = crate::design::palette(ui);
+@@ -63,7 +90,12 @@ impl View {
+ 			egui::Frame::new().inner_margin(8).show(ui, |ui| {
+ 				ui.horizontal(|ui| {
+ 					ui.label(egui::RichText::new(label("voice-secondary-call")).strong());
+-					if self.account.is_some() && ui.small_button("×").on_hover_text(label("voice-call-controls-disconnect")).clicked() {
++					if self.account.is_some()
++						&& ui
++							.small_button("×")
++							.on_hover_text(label("voice-call-controls-disconnect"))
++							.clicked()
++					{
+ 						self.action = Some(Action::Close);
+ 					}
+ 				});
+@@ -71,62 +103,168 @@ impl View {
+ 					egui::ComboBox::from_id_salt("secondary-account")
+ 						.selected_text(label("voice-secondary-account"))
+ 						.show_ui(ui, |ui| {
+-							for account in accounts.iter().filter(|account| Some(account.id) != own && account.has_token) {
++							for account in accounts
++								.iter()
++								.filter(|account| Some(account.id) != own && account.has_token)
++							{
+ 								let name = account.display.as_deref().unwrap_or(&account.name);
+-								if ui.button(name).clicked() { self.action = Some(Action::Connect(account.id)); }
++								if ui.button(name).clicked() {
++									self.action = Some(Action::Connect(account.id));
++								}
+ 							}
+ 						});
+ 					return;
+ 				}
+-				if !self.name.is_empty() { ui.label(&self.name); }
+-				if self.pending { ui.spinner(); }
+-				if !self.status.is_empty() { ui.label(crate::i18n::translate_if_key(self.status)); }
++				if !self.name.is_empty() {
++					ui.label(&self.name);
++				}
++				if self.pending {
++					ui.spinner();
++				}
++				if !self.status.is_empty() {
++					ui.label(crate::i18n::translate_if_key(self.status));
++				}
+ 				if let Some((name, phase)) = &self.call {
+ 					let connected = matches!(phase, Phase::Connected | Phase::Waiting);
+ 					ui.horizontal(|ui| {
+-						ui.label(egui::RichText::new(label(if connected { "voice-panel-connected" } else if *phase == Phase::Failed { "voice-panel-call-failed" } else { "voice-panel-connecting" })).color(if connected { colors.positive } else { colors.warning }));
+-						if crate::icons::button(ui, crate::icons::Icon::HangUp, 24.0, &label("voice-call-controls-disconnect")).clicked() {
++						ui.label(
++							egui::RichText::new(label(if connected {
++								"voice-panel-connected"
++							} else if *phase == Phase::Failed {
++								"voice-panel-call-failed"
++							} else {
++								"voice-panel-connecting"
++							}))
++							.color(if connected {
++								colors.positive
++							} else {
++								colors.warning
++							}),
++						);
++						if crate::icons::button(
++							ui,
++							crate::icons::Icon::HangUp,
++							24.0,
++							&label("voice-call-controls-disconnect"),
++						)
++						.clicked()
++						{
+ 							self.action = Some(Action::Leave);
+ 						}
+ 					});
+ 					ui.label(name);
+ 					ui.horizontal(|ui| {
+-						if ui.small_button(label(if self.muted { "voice-mute-toggle-unmute" } else { "voice-mute-toggle-mute" })).clicked() { self.action = Some(Action::Mute); }
+-						if ui.small_button(label(if self.deafened { "voice-mute-toggle-undeafen" } else { "voice-mute-toggle-deafen" })).clicked() { self.action = Some(Action::Deafen); }
++						if ui
++							.small_button(label(if self.muted {
++								"voice-mute-toggle-unmute"
++							} else {
++								"voice-mute-toggle-mute"
++							}))
++							.clicked()
++						{
++							self.action = Some(Action::Mute);
++						}
++						if ui
++							.small_button(label(if self.deafened {
++								"voice-mute-toggle-undeafen"
++							} else {
++								"voice-mute-toggle-deafen"
++							}))
++							.clicked()
++						{
++							self.action = Some(Action::Deafen);
++						}
+ 					});
+ 					let mut volume = self.volume;
+-					if ui.add(egui::Slider::new(&mut volume, 0..=200).suffix("%").text(label("voice-voice-popup-content-speaker-volume"))).changed() {
++					if ui
++						.add(
++							egui::Slider::new(&mut volume, 0..=200)
++								.suffix("%")
++								.text(label("voice-voice-popup-content-speaker-volume")),
++						)
++						.changed()
++					{
+ 						self.action = Some(Action::Volume(volume));
+ 					}
+ 					let mut ptt = self.ptt;
+-					if ui.checkbox(&mut ptt, label("voice-voice-popup-content-push-to-talk")).changed() { self.action = Some(Action::Ptt(ptt)); }
++					if ui
++						.checkbox(&mut ptt, label("voice-voice-popup-content-push-to-talk"))
++						.changed()
++					{
++						self.action = Some(Action::Ptt(ptt));
++					}
+ 					if self.ptt {
+ 						ui.checkbox(&mut self.exclusive, label("voice-secondary-exclusive"));
+-						ui.label(egui::RichText::new(label("voice-secondary-ptt")).color(if self.held { colors.positive } else { colors.text }));
++						ui.label(egui::RichText::new(label("voice-secondary-ptt")).color(
++							if self.held {
++								colors.positive
++							} else {
++								colors.text
++							},
++						));
++					}
++					let response = ui.add_enabled(
++						self.soundboard_allowed,
++						egui::Button::new(label("voice-soundboard-title")),
++					);
++					if response.clicked() {
++						self.action = Some(Action::Soundboard(soundboard::Action::Load));
+ 					}
+-					let response = ui.add_enabled(self.soundboard_allowed, egui::Button::new(label("voice-soundboard-title")));
+-					if response.clicked() { self.action = Some(Action::Soundboard(soundboard::Action::Load)); }
+ 					egui::Popup::menu(&response).show(|ui| {
+-						if self.soundboard_pending { ui.spinner(); }
+-						if let Some(error) = self.soundboard_error { ui.label(crate::i18n::translate_if_key(error)); }
+-						if ui.add_enabled(!self.soundboard_pending, egui::Button::new(label("voice-soundboard-refresh"))).clicked() { self.action = Some(Action::Soundboard(soundboard::Action::Load)); }
+-						egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+-							for sound in &self.soundboard {
+-								if ui.add_enabled(!self.soundboard_pending, egui::Button::new(sound.name.as_str())).clicked() {
+-									self.action = Some(Action::Soundboard(soundboard::Action::Play { id: sound.id, guild: sound.guild }));
++						if self.soundboard_pending {
++							ui.spinner();
++						}
++						if let Some(error) = self.soundboard_error {
++							ui.label(crate::i18n::translate_if_key(error));
++						}
++						if ui
++							.add_enabled(
++								!self.soundboard_pending,
++								egui::Button::new(label("voice-soundboard-refresh")),
++							)
++							.clicked()
++						{
++							self.action = Some(Action::Soundboard(soundboard::Action::Load));
++						}
++						egui::ScrollArea::vertical()
++							.max_height(200.0)
++							.show(ui, |ui| {
++								for sound in &self.soundboard {
++									if ui
++										.add_enabled(
++											!self.soundboard_pending,
++											egui::Button::new(sound.name.as_str()),
++										)
++										.clicked()
++									{
++										self.action =
++											Some(Action::Soundboard(soundboard::Action::Play {
++												id: sound.id,
++												guild: sound.guild,
++											}));
++									}
+ 								}
+-							}
+-						});
++							});
+ 					});
+ 				} else if self.ready {
+-					ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(label("search")).char_limit(128));
+-					egui::ComboBox::from_id_salt("secondary-channel").selected_text(label("voice-secondary-channel")).show_ui(ui, |ui| {
+-						egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+-							for (channel, name) in &self.channels {
+-								if ui.button(name.as_str()).clicked() { self.action = Some(Action::Join(*channel)); }
+-							}
++					ui.add(
++						egui::TextEdit::singleline(&mut self.query)
++							.hint_text(label("search"))
++							.char_limit(128),
++					);
++					egui::ComboBox::from_id_salt("secondary-channel")
++						.selected_text(label("voice-secondary-channel"))
++						.show_ui(ui, |ui| {
++							egui::ScrollArea::vertical()
++								.max_height(240.0)
++								.show(ui, |ui| {
++									for (channel, name) in &self.channels {
++										if ui.button(name.as_str()).clicked() {
++											self.action = Some(Action::Join(*channel));
++										}
++									}
++								});
+ 						});
+-					});
+ 				}
+ 			});
+ 		});
+@@ -144,8 +282,12 @@ mod tests {
+ 		let mut view = View::default();
+ 		let state = State::default();
+ 		let account = model::SavedAccount {
+-			id: Id(42), name: "fixture".into(), display: None, avatar: None,
+-			discriminator: 0, has_token: true,
++			id: Id(42),
++			name: "fixture".into(),
++			display: None,
++			avatar: None,
++			discriminator: 0,
++			has_token: true,
+ 		};
+ 		assert!(view.muted && view.ptt && view.exclusive);
+ 		let mut visible = None;
